@@ -31,6 +31,10 @@ on:
         description: "Case-insensitive regex; outputs whose name matches have their value replaced by <redacted> in plan and apply logs (empty: redact nothing)"
         type: string
         default: "key|secret|token|password|passwd|credential|private|webhook|cert"
+      runs_on:
+        description: "runs-on label (from select-runner)"
+        type: string
+        default: ubuntu-latest
       deploy_frontend:
         description: "After apply, build and deploy the web app to Firebase Hosting"
         type: boolean
@@ -39,7 +43,8 @@ permissions:
   contents: read
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # Empty when select-runner failed: fall back to GitHub-hosted.
+    runs-on: ${{ inputs.runs_on || 'ubuntu-latest' }}
     timeout-minutes: 40
     name: deploy (${{ inputs.root }}, ${{ inputs.env }})
     permissions:

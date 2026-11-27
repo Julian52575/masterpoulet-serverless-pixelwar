@@ -250,20 +250,20 @@ Every command is idempotent: a receipt in `processed/{interaction_id}` (Discord)
 | `ratelimit/{user_id}_{minute}` | fixed-window counter, `expires_at` | hidden |
 | `processed/{interaction_id}`, `processed/{request_id}_{chunk}` | idempotency receipt, `expires_at` | hidden |
 
-Only single-field indexes are used (including `pixels.tile` and `pixels.written_at`, created automatically). TTL policies on `ratelimit.expires_at` and `processed.expires_at` clean old documents.
+Besides the automatic single-field indexes (including `pixels.tile` and `pixels.written_at`), one composite index `pixels (tile, x)` serves the website's live strips. TTL policies on `ratelimit.expires_at` and `processed.expires_at` clean old documents.
 
 ### Real time for the website (Firestore listeners)
 
 The website gets live updates by **listening to Firestore** with the Firebase web SDK, as on the team diagram ("event streaming on NoSQL data"): no polling, no WebSocket service, and only changed pixels are sent after the first load. All writes still go through `web-proxy` → `draw-pixel`; the browser can never write.
 
 1. `onSnapshot(doc(db, "state", "canvas"))`: show the pause banner from `paused`; when `cleared_at` moves forward, wipe the local canvas and ignore any pixel with `updated_at <= cleared_at` (admin-cmd deletes them in batches, so `removed` changes may still arrive for a while).
-2. For each **visible tile**: `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), limit(65536)))`. The first callback gives the whole tile (chunked loading); the next ones only the `added`, `modified` and `removed` pixels. Stop the listener when the tile leaves the screen, and keep at most a few dozen listeners.
+2. For each **visible tile**: a one-shot `getDocs(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), orderBy(documentId()), limit(10000)))`, paged with `startAfter`, the first time it comes on screen, then live updates on strips of 32 columns (`where("x", ">=", x0)`, `where("x", "<", x0 + 32)`, `limit(8192)`): a live query may not ask for more than 10000 documents. At most 96 strips are live, the closest to the view's center, and none when more than 16 tiles are visible. See section 5 of [`../WEB_CONTRACT.md`](../WEB_CONTRACT.md).
 3. Pixel inspection: `getDoc(doc(db, "pixels", "<x>_<y>"))` gives the color, `author_name`, `author` and `updated_at`.
 4. After a network cut the SDK reconnects and replays what was missed by itself.
 
 The security rules are in [`../firestore/firestore.rules`](../firestore/firestore.rules):
 
-- `pixels/*`: anyone may read one pixel, or **list with a `limit` of at most 65536** (one full tile), so nobody can stream the whole 10000×10000 canvas in one query.
+- `pixels/*`: anyone may read one pixel, or **list with a `limit` of at most 65536** (one full tile; the website pages by 10000 and its live strips use 8192), so nobody can stream the whole 10000×10000 canvas in one query.
 - `state/canvas`: anyone may read it.
 - everything else (`limits`, `ratelimit`, `processed`, ...): no access at all.
 - no write from a browser, anywhere. The functions use service accounts, which are not subject to these rules.

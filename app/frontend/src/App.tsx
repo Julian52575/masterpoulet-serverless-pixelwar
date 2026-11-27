@@ -1,15 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type WheelEvent } from 'react'
 import {
   collection,
   doc,
+  documentId,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
+  startAfter,
   where,
+  type DocumentData,
   type Firestore,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { db as defaultDb } from './firebase'
+import { db as defaultDb, firestoreSwitch } from './firebase'
+import { liveStrips, stripKey, STRIPS_PER_TILE } from './strips'
 import { TileCache, type Pixel, type View } from './tiles'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
@@ -17,7 +25,21 @@ type Info = { x: number; y: number; pixel?: Pixel }
 type Mode = 'draw' | 'inspect'
 
 // Empty = same origin (compose/dev); set to the API Gateway URL for the Hosting build.
-const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
+const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE ?? ''
+// Dev servers only: lets the local frontend target another gateway, e.g. prod.
+const API_BASE_EDITABLE = import.meta.env.DEV
+const API_BASE_KEY = 'pixelwar_api_base'
+const TOKEN_COMMAND = "sessionStorage.getItem('pixelwar_token')"
+const normalizeBase = (base: string) => base.trim().replace(/\/+$/, '')
+
+function storedApiBase() {
+  if (!API_BASE_EDITABLE) return DEFAULT_API_BASE
+  try {
+    return localStorage.getItem(API_BASE_KEY) ?? DEFAULT_API_BASE
+  } catch {
+    return DEFAULT_API_BASE
+  }
+}
 const BYPASS_DISCORD = import.meta.env.VITE_BYPASS_DISCORD === 'true'
 const MIN_SCALE = 1
 const MAX_SCALE = 64
@@ -37,6 +59,34 @@ const DEFAULT_CONFIG: Config = {
   },
 }
 
+// Firestore refuses a live query above 10000 docs, and the web SDK serves getDocs through a listener too.
+const PAGE_LIMIT = 10000
+const STRIP_QUERY_LIMIT = 8192
+const STRIP_UNSUB_DELAY_MS = 2000
+const RETRY_DELAY_MS = 5000
+
+const toPixel = (d: DocumentData): Pixel => ({
+  x: d.x,
+  y: d.y,
+  color: d.color,
+  author: d.author_name ?? d.author ?? 'anonymous',
+  updatedAt: d.updated_at?.toDate ? d.updated_at.toDate().toISOString() : d.updated_at,
+})
+
+// A full tile (65536 pixels) takes several pages; a sparse one takes a single query.
+async function loadTile(db: Firestore, tile: string) {
+  const pixels: Pixel[] = []
+  let after: QueryDocumentSnapshot | undefined
+  for (;;) {
+    const constraints: QueryConstraint[] = [where('tile', '==', tile), orderBy(documentId()), limit(PAGE_LIMIT)]
+    if (after) constraints.push(startAfter(after))
+    const snap = await getDocs(query(collection(db, 'pixels'), ...constraints))
+    for (const d of snap.docs) pixels.push(toPixel(d.data()))
+    if (snap.docs.length < PAGE_LIMIT) return pixels
+    after = snap.docs[snap.docs.length - 1]
+  }
+}
+
 const nextFrame = (cb: () => void) =>
   typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : window.setTimeout(cb, 16)
 
@@ -54,7 +104,13 @@ function clampView(v: View, width: number, height: number, size: number): View {
   return { ...v, x: Math.min(maxX, Math.max(0, v.x)), y: Math.min(maxY, Math.max(0, v.y)) }
 }
 
-export default function App({ db = defaultDb }: { db?: Firestore }) {
+export default function App({
+  db = defaultDb,
+  firestore = firestoreSwitch,
+}: {
+  db?: Firestore
+  firestore?: typeof firestoreSwitch
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const config = DEFAULT_CONFIG
   const cache = useMemo(() => new TileCache(config.tile, config.size), [config.tile, config.size])
@@ -69,13 +125,19 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
   const [color, setColor] = useState(DEFAULT_CONFIG.palette.red)
   const [brush, setBrush] = useState(1)
   const [token, setToken] = useState<string | null>(null)
+  const [apiBaseInput, setApiBaseInput] = useState(storedApiBase)
+  const apiBase = normalizeBase(apiBaseInput)
   const [paused, setPaused] = useState(false)
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [error, setError] = useState('')
+  const [tokenHint, setTokenHint] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const lastClearedAt = useRef<number | null>(null)
-  const tileSubs = useRef<Map<string, () => void>>(new Map())
+  const stripSubs = useRef<Map<string, { unsub: () => void; timer?: number }>>(new Map())
+  const failedUntil = useRef<Map<string, number>>(new Map())
+  const [retryTick, setRetryTick] = useState(0)
 
   const render = useCallback(() => {
     frame.current = 0
@@ -149,65 +211,104 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
     schedule()
   }, [cache, schedule])
 
-  // Visible tiles subscription via Firestore live listeners
+  const dropSub = useCallback((key: string) => {
+    const sub = stripSubs.current.get(key)
+    if (!sub) return
+    window.clearTimeout(sub.timer)
+    sub.unsub()
+    stripSubs.current.delete(key)
+  }, [])
+
+  // Failed queries wait before retrying, instead of retrying on every pan.
+  const retryLater = useCallback((key: string) => {
+    failedUntil.current.set(key, Date.now() + RETRY_DELAY_MS)
+    window.setTimeout(() => setRetryTick((t) => t + 1), RETRY_DELAY_MS)
+  }, [])
+
+  // Tiles are loaded once when they come on camera; only the strips picked by liveStrips stay live.
   useEffect(() => {
     viewRef.current = view
     if (!db) return
-    const visibleTiles = cache.visible(view, dims.width, dims.height)
-    const currentKeys = new Set<string>()
+    const tiles = cache.visible(view, dims.width, dims.height)
+    const wanted = liveStrips(tiles, view, dims.width, dims.height, config.tile)
+    const wantedKeys = new Set(wanted.map((s) => s.key))
+    const now = Date.now()
+    const blocked = (key: string) => (failedUntil.current.get(key) ?? 0) > now
 
-    for (const [tx, ty] of visibleTiles) {
+    for (const [tx, ty] of tiles) {
       const key = `${tx}_${ty}`
-      currentKeys.add(key)
-      if (tileSubs.current.has(key)) continue
+      if (cache.has(tx, ty) || blocked(key)) continue
+      const gen = cache.open(tx, ty)
+      const strips = Array.from({ length: STRIPS_PER_TILE }, (_, s) => stripKey(tx, ty, s))
+      // A listener sends its full result only once, so this tile's listeners are restarted to refill it.
+      strips.forEach(dropSub)
+      if (strips.every((k) => wantedKeys.has(k) && !blocked(k))) continue
+      loadTile(db, key)
+        .then((pixels) => {
+          cache.fill(tx, ty, gen, pixels)
+          schedule()
+        })
+        .catch((err) => {
+          console.error(`tile ${key} load failed: ${err.code} ${err.message}`)
+          cache.drop(tx, ty, gen)
+          retryLater(key)
+        })
+    }
 
-      cache.open(tx, ty)
-      const q = query(collection(db, 'pixels'), where('tile', '==', key), limit(65536))
+    for (const s of wanted) {
+      const sub = stripSubs.current.get(s.key)
+      if (sub) {
+        window.clearTimeout(sub.timer)
+        sub.timer = undefined
+        continue
+      }
+      if (blocked(s.key)) continue
+      const q = query(
+        collection(db, 'pixels'),
+        where('tile', '==', s.tile),
+        where('x', '>=', s.x0),
+        where('x', '<', s.x1),
+        limit(STRIP_QUERY_LIMIT),
+      )
       const unsub = onSnapshot(
         q,
-        (snapshot) => {
-          for (const change of snapshot.docChanges()) {
-            if (change.type === 'added' || change.type === 'modified') {
-              const d = change.doc.data()
-              const updatedAt = d.updated_at?.toDate ? d.updated_at.toDate().toISOString() : d.updated_at
-              cacheRef.current.apply({
-                x: d.x,
-                y: d.y,
-                color: d.color,
-                author: d.author_name ?? d.author ?? 'anonymous',
-                updatedAt,
-              })
-            }
+        (snap) => {
+          for (const change of snap.docChanges()) {
+            if (change.type !== 'removed') cacheRef.current.apply(toPixel(change.doc.data()))
           }
           schedule()
         },
-        () => {
-          // Unsubscribe on error
-          tileSubs.current.get(key)?.()
-          tileSubs.current.delete(key)
+        (err) => {
+          console.error(`strip ${s.key} listener failed: ${err.code} ${err.message}`)
+          dropSub(s.key)
+          retryLater(s.key)
+          // The tile may have counted on this strip to fill it: reload it with a one-shot query.
+          const t = config.tile
+          cacheRef.current.invalidate({ x0: s.tx * t, y0: s.ty * t, x1: (s.tx + 1) * t, y1: (s.ty + 1) * t })
+          setRetryTick((n) => n + 1)
         },
       )
-      tileSubs.current.set(key, unsub)
+      stripSubs.current.set(s.key, { unsub })
     }
 
-    // Evict listeners for tiles no longer visible if set grows too large
-    if (tileSubs.current.size > 100) {
-      for (const [key, unsub] of tileSubs.current.entries()) {
-        if (!currentKeys.has(key)) {
-          unsub()
-          tileSubs.current.delete(key)
-        }
+    // The delay spares a full re-read when a zoom wobbles around a threshold.
+    for (const [key, sub] of stripSubs.current) {
+      if (!wantedKeys.has(key) && sub.timer === undefined) {
+        sub.timer = window.setTimeout(() => dropSub(key), STRIP_UNSUB_DELAY_MS)
       }
     }
     cache.evict()
     schedule()
-  }, [view, dims, cache, db, schedule])
+  }, [view, dims, cache, db, schedule, dropSub, retryLater, retryTick, config.tile])
 
-  // Cleanup all tile subscriptions on unmount
   useEffect(() => {
+    const subs = stripSubs.current
     return () => {
-      for (const unsub of tileSubs.current.values()) unsub()
-      tileSubs.current.clear()
+      for (const sub of subs.values()) {
+        window.clearTimeout(sub.timer)
+        sub.unsub()
+      }
+      subs.clear()
     }
   }, [])
 
@@ -291,7 +392,7 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE}${brush > 1 ? '/api/brush' : '/api/pixels'}`, {
+      const res = await fetch(`${apiBase}${brush > 1 ? '/api/brush' : '/api/pixels'}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -327,6 +428,26 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
     else void paint(x, y)
   }
 
+  // Dev only: a token copied from the deployed site, whose login redirects back there, not here.
+  const applyPastedToken = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const pasted = String(new FormData(e.currentTarget).get('token') ?? '').trim()
+    if (!pasted) return
+    sessionStorage.setItem('pixelwar_token', pasted)
+    setToken(pasted)
+    setError('')
+  }
+
+  const copyTokenCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(TOKEN_COMMAND)
+      setCopied(true)
+    } catch {
+      // Clipboard denied (e.g. plain http on a LAN IP): the command stays selectable.
+      setCopied(false)
+    }
+  }
+
   const logout = () => {
     sessionStorage.removeItem('pixelwar_token')
     setToken(null)
@@ -359,6 +480,38 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
       >
         <strong>serverless-pixelwar</strong>
 
+        {API_BASE_EDITABLE && (
+          <label>
+            {'API '}
+            <input
+              aria-label="API gateway"
+              type="url"
+              placeholder="same origin"
+              value={apiBaseInput}
+              onChange={(e) => {
+                setApiBaseInput(e.target.value)
+                try {
+                  localStorage.setItem(API_BASE_KEY, e.target.value)
+                } catch {
+                  // Storage blocked: the value just lasts for this page.
+                }
+              }}
+              style={{ width: 260 }}
+            />
+          </label>
+        )}
+
+        {firestore.prodAvailable && (
+          <label>
+            <input
+              type="checkbox"
+              checked={firestore.target === 'prod'}
+              onChange={(e) => firestore.setTarget(e.target.checked ? 'prod' : 'local')}
+            />
+            {' Prod Firestore'}
+          </label>
+        )}
+
         {token ? (
           <>
             <span style={{ fontSize: '0.9em', color: '#166534', fontWeight: 600 }}>Logged in</span>
@@ -366,7 +519,7 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
           </>
         ) : (
           <a
-            href={`${API_BASE}/api/auth/login`}
+            href={`${apiBase}/api/auth/login`}
             role="button"
             style={{
               padding: '4px 8px',
@@ -380,6 +533,59 @@ export default function App({ db = defaultDb }: { db?: Firestore }) {
             Login with Discord
           </a>
         )}
+
+        {API_BASE_EDITABLE && !token && (
+          <form onSubmit={applyPastedToken} style={{ position: 'relative', display: 'flex', gap: 4 }}>
+            <input
+              name="token"
+              type="password"
+              aria-label="Paste token"
+              placeholder="paste token"
+              autoComplete="off"
+              style={{ width: 140 }}
+            />
+            <button type="submit">Use</button>
+            <button
+              type="button"
+              aria-label="How to get a token"
+              aria-expanded={tokenHint}
+              onClick={() => {
+                setTokenHint((v) => !v)
+                setCopied(false)
+              }}
+            >
+              ?
+            </button>
+            {tokenHint && (
+              <div
+                role="note"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  zIndex: 1,
+                  padding: 12,
+                  width: 'max-content',
+                  maxWidth: 'calc(100vw - 32px)',
+                  background: '#fff',
+                  borderRadius: 8,
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
+                }}
+              >
+                <div>Log in on the deployed site, then run this in its DevTools console and paste the result:</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  <code style={{ padding: '2px 6px', background: '#f1f1f4', borderRadius: 4, userSelect: 'all' }}>
+                    {TOKEN_COMMAND}
+                  </code>
+                  <button type="button" onClick={() => void copyTokenCommand()}>
+                    {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        )}
+
 
         {(['draw', 'inspect'] as const).map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} style={{ fontWeight: mode === m ? 700 : 400 }}>

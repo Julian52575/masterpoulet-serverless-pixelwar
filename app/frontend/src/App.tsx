@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type WheelEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import {
   collection,
   doc,
@@ -18,18 +18,18 @@ import {
 } from 'firebase/firestore'
 import { db as defaultDb, firestoreSwitch } from './firebase'
 import { liveStrips, stripKey, STRIPS_PER_TILE } from './strips'
-import { TileCache, type Pixel, type View } from './tiles'
+import { drawGridLines, TileCache, type Pixel, type View } from './tiles'
+import { ExpiredTokenError, fetchProfile, type Profile } from './discord'
+import { Avatar, DiscordPanel } from './DiscordPanel'
+import { ToolPanel, type Info, type Mode } from './ToolPanel'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
-type Info = { x: number; y: number; pixel?: Pixel }
-type Mode = 'draw' | 'inspect'
 
 // Empty = same origin (compose/dev); set to the API Gateway URL for the Hosting build.
 const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE ?? ''
 // Dev servers only: lets the local frontend target another gateway, e.g. prod.
 const API_BASE_EDITABLE = import.meta.env.DEV
 const API_BASE_KEY = 'pixelwar_api_base'
-const TOKEN_COMMAND = "sessionStorage.getItem('pixelwar_token')"
 const normalizeBase = (base: string) => base.trim().replace(/\/+$/, '')
 
 function storedApiBase() {
@@ -97,13 +97,6 @@ const DRAW_ERRORS: Record<number, string> = {
   503: 'Discord temporarily unavailable, please retry',
 }
 
-// Keeps the grid on screen: no panning past its edges.
-function clampView(v: View, width: number, height: number, size: number): View {
-  const maxX = Math.max(0, size - width / v.scale)
-  const maxY = Math.max(0, size - height / v.scale)
-  return { ...v, x: Math.min(maxX, Math.max(0, v.x)), y: Math.min(maxY, Math.max(0, v.y)) }
-}
-
 export default function App({
   db = defaultDb,
   firestore = firestoreSwitch,
@@ -131,8 +124,10 @@ export default function App({
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [error, setError] = useState('')
-  const [tokenHint, setTokenHint] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [grid, setGrid] = useState(true)
+  const gridRef = useRef(grid)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [discordOpen, setDiscordOpen] = useState(true)
 
   const lastClearedAt = useRef<number | null>(null)
   const stripSubs = useRef<Map<string, { unsub: () => void; timer?: number }>>(new Map())
@@ -143,7 +138,9 @@ export default function App({
     frame.current = 0
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
-    if (canvas && ctx) cacheRef.current.draw(ctx, viewRef.current, canvas.width, canvas.height)
+    if (!canvas || !ctx) return
+    cacheRef.current.draw(ctx, viewRef.current, canvas.width, canvas.height)
+    if (gridRef.current) drawGridLines(ctx, viewRef.current, canvas.width, canvas.height, cacheRef.current.gridSize)
   }, [])
 
   // Bursts of deltas are coalesced into one repaint per frame.
@@ -171,6 +168,34 @@ export default function App({
       if (stored) setToken(stored)
     }
   }, [])
+
+  // The panel can only be hidden while logged in, so logging out brings it back.
+  useEffect(() => {
+    setProfile(null)
+    if (!token) {
+      setDiscordOpen(true)
+      return
+    }
+    let live = true
+    fetchProfile(token)
+      .then((p) => {
+        if (live) setProfile(p)
+      })
+      .catch((err) => {
+        if (!live || !(err instanceof ExpiredTokenError)) return
+        sessionStorage.removeItem('pixelwar_token')
+        setToken(null)
+        setError(DRAW_ERRORS[401])
+      })
+    return () => {
+      live = false
+    }
+  }, [token])
+
+  useEffect(() => {
+    gridRef.current = grid
+    schedule()
+  }, [grid, schedule])
 
   // Listen to canvas state (paused, cleared_at)
   useEffect(() => {
@@ -202,6 +227,8 @@ export default function App({
       setDims({ width: canvas.width, height: canvas.height })
     }
     resize()
+    // Starts the grid's corner just right of the Discord panel (a third of the width) instead of under it.
+    if (canvas.width > 0) setView((v) => ({ ...v, x: -(canvas.width / 3 + 24) / v.scale, y: -24 / v.scale }))
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
@@ -328,8 +355,7 @@ export default function App({
     const factor = e.deltaY < 0 ? 1.25 : 0.8
     setView((v) => {
       const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor))
-      const next = { scale, x: mx / v.scale + v.x - mx / scale, y: my / v.scale + v.y - my / scale }
-      return clampView(next, dims.width, dims.height, config.size)
+      return { scale, x: mx / v.scale + v.x - mx / scale, y: my / v.scale + v.y - my / scale }
     })
   }
 
@@ -349,9 +375,8 @@ export default function App({
     if (!p.moved) return
     p.sx = e.clientX
     p.sy = e.clientY
-    setView((v) =>
-      clampView({ ...v, x: v.x - dx / v.scale, y: v.y - dy / v.scale }, dims.width, dims.height, config.size),
-    )
+    // No clamping: the grid may be dragged anywhere, even fully off screen.
+    setView((v) => ({ ...v, x: v.x - dx / v.scale, y: v.y - dy / v.scale }))
   }
 
   const inspect = async (x: number, y: number) => {
@@ -424,28 +449,17 @@ export default function App({
     if (!p || p.moved) return
     const { x, y } = toCell(e.clientX, e.clientY)
     if (x < 0 || y < 0 || x >= config.size || y >= config.size) return
-    if (mode === 'inspect' || e.shiftKey) void inspect(x, y)
-    else void paint(x, y)
+    if (mode === 'select' || e.shiftKey) {
+      setMode('select')
+      void inspect(x, y)
+    } else void paint(x, y)
   }
 
-  // Dev only: a token copied from the deployed site, whose login redirects back there, not here.
-  const applyPastedToken = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const pasted = String(new FormData(e.currentTarget).get('token') ?? '').trim()
-    if (!pasted) return
+
+  const applyToken = (pasted: string) => {
     sessionStorage.setItem('pixelwar_token', pasted)
     setToken(pasted)
     setError('')
-  }
-
-  const copyTokenCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(TOKEN_COMMAND)
-      setCopied(true)
-    } catch {
-      // Clipboard denied (e.g. plain http on a LAN IP): the command stays selectable.
-      setCopied(false)
-    }
   }
 
   const logout = () => {
@@ -453,216 +467,86 @@ export default function App({
     setToken(null)
   }
 
-  const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '')
+  const changeApiBase = (value: string) => {
+    setApiBaseInput(value)
+    try {
+      localStorage.setItem(API_BASE_KEY, value)
+    } catch {
+      // Storage blocked: the value just lasts for this page.
+    }
+  }
 
   return (
-    <main
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        margin: 0,
-        overflow: 'hidden',
-        background:
-          'radial-gradient(circle at 15% 20%, #7c5cff 0%, transparent 45%), radial-gradient(circle at 85% 30%, #00c2ff 0%, transparent 50%), radial-gradient(circle at 50% 90%, #ff6bb5 0%, transparent 55%), #2a2a3d',
-      }}
-    >
-      <header
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 8,
-          alignItems: 'center',
-          padding: 8,
-          background: 'rgba(255,255,255,0.75)',
-          backdropFilter: 'blur(8px)',
-        }}
-      >
-        <strong>serverless-pixelwar</strong>
-
-        {API_BASE_EDITABLE && (
-          <label>
-            {'API '}
-            <input
-              aria-label="API gateway"
-              type="url"
-              placeholder="same origin"
-              value={apiBaseInput}
-              onChange={(e) => {
-                setApiBaseInput(e.target.value)
-                try {
-                  localStorage.setItem(API_BASE_KEY, e.target.value)
-                } catch {
-                  // Storage blocked: the value just lasts for this page.
-                }
-              }}
-              style={{ width: 260 }}
-            />
-          </label>
-        )}
-
-        {firestore.prodAvailable && (
-          <label>
-            <input
-              type="checkbox"
-              checked={firestore.target === 'prod'}
-              onChange={(e) => firestore.setTarget(e.target.checked ? 'prod' : 'local')}
-            />
-            {' Prod Firestore'}
-          </label>
-        )}
-
-        {token ? (
-          <>
-            <span style={{ fontSize: '0.9em', color: '#166534', fontWeight: 600 }}>Logged in</span>
-            <button onClick={logout}>Logout</button>
-          </>
-        ) : (
-          <a
-            href={`${apiBase}/api/auth/login`}
-            role="button"
-            style={{
-              padding: '4px 8px',
-              background: '#5865F2',
-              color: '#fff',
-              borderRadius: 4,
-              textDecoration: 'none',
-              fontWeight: 600,
-            }}
-          >
-            Login with Discord
-          </a>
-        )}
-
-        {API_BASE_EDITABLE && !token && (
-          <form onSubmit={applyPastedToken} style={{ position: 'relative', display: 'flex', gap: 4 }}>
-            <input
-              name="token"
-              type="password"
-              aria-label="Paste token"
-              placeholder="paste token"
-              autoComplete="off"
-              style={{ width: 140 }}
-            />
-            <button type="submit">Use</button>
-            <button
-              type="button"
-              aria-label="How to get a token"
-              aria-expanded={tokenHint}
-              onClick={() => {
-                setTokenHint((v) => !v)
-                setCopied(false)
-              }}
-            >
-              ?
-            </button>
-            {tokenHint && (
-              <div
-                role="note"
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 6px)',
-                  left: 0,
-                  zIndex: 1,
-                  padding: 12,
-                  width: 'max-content',
-                  maxWidth: 'calc(100vw - 32px)',
-                  background: '#fff',
-                  borderRadius: 8,
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
-                }}
-              >
-                <div>Log in on the deployed site, then run this in its DevTools console and paste the result:</div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                  <code style={{ padding: '2px 6px', background: '#f1f1f4', borderRadius: 4, userSelect: 'all' }}>
-                    {TOKEN_COMMAND}
-                  </code>
-                  <button type="button" onClick={() => void copyTokenCommand()}>
-                    {copied ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </form>
-        )}
-
-
-        {(['draw', 'inspect'] as const).map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} style={{ fontWeight: mode === m ? 700 : 400 }}>
-            {m === 'draw' ? 'Draw' : 'Inspect'}
-          </button>
-        ))}
-
-        {Object.entries(config.palette).map(([name, c]) => (
-          <button
-            key={name}
-            aria-label={`Color ${name}`}
-            title={name}
-            onClick={() => setColor(c)}
-            style={{ background: c, width: 24, height: 24, border: c === color ? '3px solid #444' : '1px solid #ccc' }}
-          />
-        ))}
-
-        <input aria-label="Custom color" type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-
-        <label>
-          {'Brush '}
-          <input
-            type="number"
-            min={1}
-            max={config.maxBrush}
-            value={brush}
-            onChange={(e) => setBrush(Math.min(config.maxBrush, Math.max(1, Number(e.target.value) || 1)))}
-            style={{ width: 56 }}
-          />
-        </label>
-
-        {paused && (
-          <output>
-            <strong>Paused</strong>
-          </output>
-        )}
-
-        <span>
-          {hover ? `(${hover.x}, ${hover.y})` : '—'} x{view.scale.toFixed(1)}
-        </span>
-
-        {error && <span role="alert">{error}</span>}
-      </header>
-
-      {info && (
-        <aside
-          data-testid="info"
-          style={{ position: 'absolute', right: 16, top: 72, padding: 12, background: '#fff', borderRadius: 8 }}
-        >
-          <div>
-            Pixel ({info.x}, {info.y})
-          </div>
-          {info.pixel ? (
-            <>
-              <div>
-                <span style={{ display: 'inline-block', width: 12, height: 12, background: info.pixel.color }} />{' '}
-                {info.pixel.color}
-              </div>
-              <div>by {info.pixel.author}</div>
-              <div>{formatDate(info.pixel.updatedAt)}</div>
-            </>
-          ) : (
-            <div>Never painted</div>
-          )}
-          <button onClick={() => setInfo(null)}>Close</button>
-        </aside>
-      )}
+    <main className="app">
+      <div className="backdrop" aria-hidden="true" />
 
       <canvas
         ref={canvasRef}
-        style={{ flex: 1, width: '100%', minHeight: 0, cursor: mode === 'inspect' ? 'help' : 'crosshair', touchAction: 'none' }}
+        className="stage"
+        style={{ cursor: mode === 'select' ? 'help' : 'crosshair' }}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={() => setHover(null)}
       />
+
+      {discordOpen || !token ? (
+        <DiscordPanel
+          loginHref={`${apiBase}/api/auth/login`}
+          loggedIn={Boolean(token)}
+          profile={profile}
+          onLogout={logout}
+          onHide={() => setDiscordOpen(false)}
+          onToken={applyToken}
+          dev={{
+            apiBase: API_BASE_EDITABLE ? { value: apiBaseInput, onChange: changeApiBase } : undefined,
+            prodFirestore: firestore.prodAvailable
+              ? { checked: firestore.target === 'prod', onChange: (on) => firestore.setTarget(on ? 'prod' : 'local') }
+              : undefined,
+            pasteToken: API_BASE_EDITABLE,
+          }}
+        />
+      ) : (
+        <button type="button" className="unhide" aria-label="Show Discord panel" onClick={() => setDiscordOpen(true)}>
+          <Avatar profile={profile} size={44} />
+        </button>
+      )}
+
+      <ToolPanel
+        mode={mode}
+        onMode={setMode}
+        palette={config.palette}
+        color={color}
+        onColor={setColor}
+        brush={brush}
+        maxBrush={config.maxBrush}
+        onBrush={setBrush}
+        info={info}
+        onCloseInfo={() => setInfo(null)}
+        grid={grid}
+        onGrid={setGrid}
+      />
+
+      {(paused || error) && (
+        <div className="toasts">
+          {paused && (
+            <output className="toast">
+              <strong>Paused</strong>
+            </output>
+          )}
+          {error && (
+            <span role="alert" className="toast toast-error">
+              {error}
+            </span>
+          )}
+        </div>
+      )}
+
+      <output className="readout" aria-label="Cursor and zoom">
+        <span>{hover ? `(${hover.x}, ${hover.y})` : '—'}</span>
+        <span>x{view.scale.toFixed(1)}</span>
+      </output>
     </main>
   )
 }

@@ -16,6 +16,23 @@ resource "google_firestore_field" "ttl" {
   depends_on = [google_firestore_database.default]
 }
 
+# The frontend's live strip listeners filter on tile == and a range on x.
+resource "google_firestore_index" "pixels_tile_x" {
+  collection = "pixels"
+
+  fields {
+    field_path = "tile"
+    order      = "ASCENDING"
+  }
+
+  fields {
+    field_path = "x"
+    order      = "ASCENDING"
+  }
+
+  depends_on = [google_firestore_database.default]
+}
+
 resource "google_firebase_project" "this" {
   provider   = google-beta
   depends_on = [google_project_service.api]

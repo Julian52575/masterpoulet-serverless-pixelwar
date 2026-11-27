@@ -151,6 +151,10 @@ services:
       VITE_FIRESTORE_EMULATOR_HOST: localhost:${FIRESTORE_PORT:-8088}
       VITE_FIREBASE_PROJECT_ID: local-project
       VITE_BYPASS_DISCORD: ${BYPASS_DISCORD}
+      # Optional: enables the "Prod Firestore" switch (see .env.example).
+      VITE_PROD_FIREBASE_PROJECT_ID: ${PROD_FIREBASE_PROJECT_ID}
+      VITE_PROD_FIREBASE_API_KEY: ${PROD_FIREBASE_API_KEY}
+      VITE_PROD_FIREBASE_APP_ID: ${PROD_FIREBASE_APP_ID}
     volumes:
       - ./app/frontend:/app
       - frontend-node-modules:/app/node_modules

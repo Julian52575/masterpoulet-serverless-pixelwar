@@ -135,7 +135,7 @@ The message is always the same: the worker takes the snapshot id and time from t
 
 - Firestore database `(default)` in **native mode** (the Firebase web SDK uses the default database).
 - **TTL policies** (`google_firestore_field` with `ttl_config`): collection `ratelimit`, field `expires_at`; collection `processed`, field `expires_at`.
-- No composite index: every query uses the automatic single-field indexes.
+- One composite index, `google_firestore_index` on `pixels (tile ASC, x ASC)`, for the website's live strips; every other query uses the automatic single-field indexes.
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
 - **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
 

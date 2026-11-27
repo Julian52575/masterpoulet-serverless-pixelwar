@@ -84,7 +84,12 @@ Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at
 **Listeners:**
 
 1. **State:** `onSnapshot(doc(db, "state", "canvas"))`. `paused` drives the pause banner. When `cleared_at` moves forward, wipe the local canvas and ignore any pixel with `updated_at <= cleared_at` (old pixels are deleted in batches, so `removed` changes may still arrive for a while).
-2. **Visible tiles (chunked loading):** for each tile on screen, `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), limit(65536)))`. The first callback gives the whole tile; the next ones only `added`, `modified` and `removed` pixels. Stop the listener when the tile leaves the screen, and keep a few dozen at most. The `limit` is required: the rules refuse a query without it.
+2. **Visible tiles (chunked loading).** Firestore refuses a live query with a `limit` above 10000, and a tile can hold 65536 pixels, so a tile is never listened to as a whole:
+   - **Load once:** the first time a tile comes on screen, `getDocs(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), orderBy(documentId()), limit(10000)))`, paged with `startAfter(lastDoc)` until a page is short, then keep it in memory. The web SDK runs `getDocs` through a listener, so the 10000 cap applies there too. Skipped when all 8 strips of the tile are live (their first callback fills it).
+   - **Live strips:** a tile is 8 strips of 32 columns (32 × 256 = 8192 pixels): `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), where("x", ">=", x0), where("x", "<", x0 + 32), limit(8192)))`. This needs the composite index `pixels (tile, x)`.
+   - **How many:** at most 96 live strips (Firestore recommends about 100 listeners per browser). With 12 visible tiles or fewer, all their strips are live; with 13 to 16, only the 96 strips closest to the view's center; above 16, none, and the canvas is shown from memory.
+   - A strip that leaves the selection is unsubscribed after 2 s, so a zoom going back and forth does not re-read it. A re-subscribed strip sends its current content again (not the intermediate changes).
+   - The `limit` is required: the rules refuse a query without it.
 3. **Pixel inspection:** `getDoc(doc(db, "pixels", "<x>_<y>"))`.
 4. After a network cut, the SDK reconnects and replays what was missed by itself.
 
@@ -134,7 +139,7 @@ Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one t
 | Now (old `backend/`) | Change to |
 |---|---|
 | `fetch('/api/config')` | the fixed values of section 5; `paused` from the `state/canvas` listener |
-| `fetch('/api/tiles/{tx}/{ty}')` | the tile listener of section 5 |
+| `fetch('/api/tiles/{tx}/{ty}')` | the tile load and live strips of section 5 |
 | `WebSocket('/ws')` and its `pixels.updated` / `canvas.cleared` messages | the listeners of section 5 |
 | `fetch('/api/pixels/{x}/{y}')` (inspection) | `getDoc` of section 5 |
 | "Author" input, `author` in the body | the "Login with Discord" button and `Authorization: Bearer <token>` |

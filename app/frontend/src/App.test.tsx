@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
-import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import App from './App'
 
 type DocCallback = (snap: { exists: () => boolean; data: () => Record<string, unknown> }) => void
@@ -12,7 +12,10 @@ type QueryCallback = (snap: {
 
 let docListeners: Map<string, DocCallback>
 let queryListeners: Map<string, QueryCallback>
+let queryErrors: Map<string, (err: { code: string; message: string }) => void>
 let mockDocs: Map<string, Record<string, unknown>>
+let tileDocs: Map<string, Record<string, unknown>[]>
+let tileLoads: string[]
 let colors: string[]
 let fetchMock: ReturnType<typeof vi.fn>
 let replies: Record<string, { status?: number; headers?: Record<string, string>; body?: unknown }>
@@ -25,20 +28,36 @@ vi.mock('firebase/firestore', () => {
     collection: (_db: unknown, path: string) => ({ path }),
     where: (field: string, op: string, val: unknown) => ({ field, op, val }),
     limit: (n: number) => ({ limit: n }),
+    orderBy: () => ({}),
+    documentId: () => '__name__',
+    startAfter: () => ({ startAfter: true }),
     query: (colRef: { path: string }, ...constraints: Array<{ field?: string; op?: string; val?: unknown }>) => {
-      const whereClause = constraints.find((c) => c.field === 'tile')
-      return { path: colRef.path, tile: whereClause?.val }
+      const tile = constraints.find((c) => c.field === 'tile')?.val as string | undefined
+      const x0 = constraints.find((c) => c.field === 'x' && c.op === '>=')?.val as number | undefined
+      const after = constraints.some((c) => 'startAfter' in c)
+      // Strip queries are keyed like the app's strip keys: <tx>_<ty>_<strip>.
+      return { path: colRef.path, tile, after, key: x0 === undefined ? tile : `${tile}_${(x0 % 256) / 32}` }
     },
-    onSnapshot: (target: { path: string; tile?: string }, onNext: (snap: unknown) => void) => {
-      if (target.tile) {
-        queryListeners.set(String(target.tile), onNext as QueryCallback)
-      } else {
-        docListeners.set(target.path, onNext as DocCallback)
+    onSnapshot: (
+      target: { path: string; key?: string },
+      onNext: (snap: unknown) => void,
+      onError?: (err: { code: string; message: string }) => void,
+    ) => {
+      const key = target.key
+      if (key) {
+        queryListeners.set(key, onNext as QueryCallback)
+        if (onError) queryErrors.set(key, onError)
       }
+      else docListeners.set(target.path, onNext as DocCallback)
       return () => {
-        if (target.tile) queryListeners.delete(String(target.tile))
+        if (key) queryListeners.delete(key)
         else docListeners.delete(target.path)
       }
+    },
+    getDocs: async (target: { tile: string; after: boolean }) => {
+      tileLoads.push(target.tile)
+      // Every doc fits on the first page; a follow-up page is empty.
+      return { docs: target.after ? [] : (tileDocs.get(target.tile) ?? []).map((d) => ({ data: () => d })) }
     },
     getDoc: async (docRef: { path: string }) => {
       const data = mockDocs.get(docRef.path)
@@ -60,10 +79,14 @@ const reply = ({ status = 200, headers = {}, body = {} }: { status?: number; hea
 beforeEach(() => {
   docListeners = new Map()
   queryListeners = new Map()
+  queryErrors = new Map()
   mockDocs = new Map()
+  tileDocs = new Map()
+  tileLoads = []
   colors = []
   replies = {}
   sessionStorage.clear()
+  localStorage.clear()
   window.location.hash = ''
 
   fetchMock = vi.fn(async (url: string) => reply(replies[url] ?? {}))
@@ -79,6 +102,17 @@ beforeEach(() => {
     },
   })
 })
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  delete (HTMLCanvasElement.prototype as { clientWidth?: number }).clientWidth
+  delete (HTMLCanvasElement.prototype as { clientHeight?: number }).clientHeight
+})
+
+const sizeCanvas = (width: number, height: number) => {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => width })
+  Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => height })
+}
 
 const calls = (prefix: string) => fetchMock.mock.calls.filter(([u]) => String(u).startsWith(prefix))
 
@@ -244,9 +278,9 @@ describe('App', () => {
     expect(await screen.findByTestId('info')).toHaveTextContent('Never painted')
   })
 
-  it('updates canvas when live pixel changes arrive via tile listener', async () => {
+  it('updates canvas when live pixel changes arrive via a strip listener', async () => {
     await setup()
-    const tile0Listener = queryListeners.get('0_0')
+    const tile0Listener = queryListeners.get('0_0_0')
     expect(tile0Listener).toBeDefined()
 
     act(() => {
@@ -292,5 +326,110 @@ describe('App', () => {
 
     fireEvent.wheel(canvas, { deltaY: 1, clientX: 10, clientY: 10 })
     expect(await screen.findByText(/x8\.0/)).toBeInTheDocument()
+  })
+
+  it('listens to all 8 strips of a fully live tile without a one-shot load', async () => {
+    await setup()
+    expect([...queryListeners.keys()].sort()).toEqual(['0_0_0', '0_0_1', '0_0_2', '0_0_3', '0_0_4', '0_0_5', '0_0_6', '0_0_7'])
+    expect(tileLoads).toEqual([])
+  })
+
+  it('zoomed out past 16 tiles, loads tiles once and drops live strips after a delay', async () => {
+    sizeCanvas(1280, 800)
+    tileDocs.set('5_3', [{ x: 1300, y: 800, color: '#abcdef', author_name: 'dan', updated_at: '2026-01-01T00:00:00Z' }])
+    const { canvas } = await setup()
+    for (let i = 0; i < 12; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
+    expect(await screen.findByText(/x1\.0/)).toBeInTheDocument()
+
+    await waitFor(() => expect(colors).toContain('#abcdef'))
+    expect(tileLoads.filter((t) => t === '5_3')).toHaveLength(1)
+    // Unsubscribing waits 2 s, so a zoom wobble does not re-read whole strips.
+    expect(queryListeners.size).toBeGreaterThan(0)
+    await waitFor(() => expect(queryListeners.size).toBe(0), { timeout: 3000 })
+  })
+
+  it('pages a tile load past 10000 pixels', async () => {
+    sizeCanvas(1280, 800)
+    tileDocs.set('5_3', Array.from({ length: 10000 }, (_, i) => ({ x: 1280 + (i % 256), y: 768 + Math.floor(i / 256), color: '#010203' })))
+    const { canvas } = await setup()
+    for (let i = 0; i < 12; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
+    await waitFor(() => expect(tileLoads.filter((t) => t === '5_3')).toHaveLength(2))
+  })
+
+  it('reloads a fully live tile with a one-shot query when its strip listener fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    tileDocs.set('0_0', [{ x: 3, y: 3, color: '#fedcba', updated_at: '2026-01-01T00:00:00Z' }])
+    await setup()
+    expect(tileLoads).toEqual([])
+    act(() => queryErrors.get('0_0_0')!({ code: 'failed-precondition', message: 'The query requires an index' }))
+    await waitFor(() => expect(colors).toContain('#fedcba'))
+    expect(tileLoads).toEqual(['0_0'])
+    expect(queryListeners.has('0_0_0')).toBe(false)
+  })
+
+  it('targets the gateway typed in the dev API box and remembers it', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const { click, unmount } = await setup()
+    fireEvent.change(screen.getByLabelText('API gateway'), { target: { value: 'https://gw.example.dev/' } })
+    click()
+    await waitFor(() => expect(calls('https://gw.example.dev/api/pixels')).toHaveLength(1))
+    expect(localStorage.getItem('pixelwar_api_base')).toBe('https://gw.example.dev/')
+
+    unmount()
+    sessionStorage.clear()
+    await setup()
+    expect(screen.getByLabelText('API gateway')).toHaveValue('https://gw.example.dev/')
+    expect(screen.getByRole('button', { name: /login with discord/i })).toHaveAttribute('href', 'https://gw.example.dev/api/auth/login')
+  })
+
+  it('offers the prod Firestore switch only when prod is configured', async () => {
+    const setTarget = vi.fn()
+    const { unmount } = await setup()
+    expect(screen.queryByLabelText('Prod Firestore')).toBeNull()
+    unmount()
+
+    render(<App firestore={{ target: 'local', prodAvailable: true, setTarget }} />)
+    const toggle = screen.getByLabelText('Prod Firestore')
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(toggle)
+    expect(setTarget).toHaveBeenCalledWith('prod')
+  })
+
+  it('logs in with a token pasted in the dev field and draws with it', async () => {
+    const { click } = await setup()
+    fireEvent.change(screen.getByLabelText('Paste token'), { target: { value: '  prod_token  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use' }))
+
+    expect(await screen.findByText('Logged in')).toBeInTheDocument()
+    expect(sessionStorage.getItem('pixelwar_token')).toBe('prod_token')
+    expect(screen.queryByLabelText('Paste token')).toBeNull()
+
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
+    expect(calls('/api/pixels')[0][1].headers.Authorization).toBe('Bearer prod_token')
+  })
+
+  it('ignores an empty pasted token', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Use' }))
+    expect(screen.queryByText('Logged in')).toBeNull()
+    expect(sessionStorage.getItem('pixelwar_token')).toBeNull()
+  })
+
+  it('shows how to get a token and copies the console command', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    await setup()
+    expect(screen.queryByRole('note')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'How to get a token' }))
+    expect(screen.getByRole('note')).toHaveTextContent("sessionStorage.getItem('pixelwar_token')")
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith("sessionStorage.getItem('pixelwar_token')")
+
+    fireEvent.click(screen.getByRole('button', { name: 'How to get a token' }))
+    expect(screen.queryByRole('note')).toBeNull()
   })
 })

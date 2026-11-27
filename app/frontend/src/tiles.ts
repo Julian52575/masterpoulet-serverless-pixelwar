@@ -152,3 +152,34 @@ export class TileCache {
     tile.ctx.fillRect(0, 0, Math.min(t, this.gridSize - tx * t), Math.min(t, this.gridSize - ty * t))
   }
 }
+
+// Below this zoom the lines would cover more of the screen than the pixels do.
+export const GRID_MIN_SCALE = 4
+
+// Black lines between pixels, like table cells; only the on-screen part of the grid is stroked.
+export function drawGridLines(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, gridSize: number) {
+  const s = view.scale
+  if (s < GRID_MIN_SCALE) return
+  const x0 = Math.max(0, Math.floor(view.x))
+  const y0 = Math.max(0, Math.floor(view.y))
+  const x1 = Math.min(gridSize, Math.ceil(view.x + width / s))
+  const y1 = Math.min(gridSize, Math.ceil(view.y + height / s))
+  if (x0 >= x1 || y0 >= y1) return
+  // Half-pixel offsets keep 1px lines crisp instead of blurred over two device pixels.
+  const sx = (x: number) => Math.round((x - view.x) * s) + 0.5
+  const sy = (y: number) => Math.round((y - view.y) * s) + 0.5
+  ctx.save()
+  ctx.strokeStyle = '#000000'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (let x = x0; x <= x1; x++) {
+    ctx.moveTo(sx(x), sy(y0))
+    ctx.lineTo(sx(x), sy(y1))
+  }
+  for (let y = y0; y <= y1; y++) {
+    ctx.moveTo(sx(x0), sy(y))
+    ctx.lineTo(sx(x1), sy(y))
+  }
+  ctx.stroke()
+  ctx.restore()
+}

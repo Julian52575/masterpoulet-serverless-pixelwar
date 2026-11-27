@@ -17,6 +17,7 @@ let mockDocs: Map<string, Record<string, unknown>>
 let tileDocs: Map<string, Record<string, unknown>[]>
 let tileLoads: string[]
 let colors: string[]
+let strokes: number
 let fetchMock: ReturnType<typeof vi.fn>
 let replies: Record<string, { status?: number; headers?: Record<string, string>; body?: unknown }>
 
@@ -84,6 +85,7 @@ beforeEach(() => {
   tileDocs = new Map()
   tileLoads = []
   colors = []
+  strokes = 0
   replies = {}
   sessionStorage.clear()
   localStorage.clear()
@@ -97,6 +99,12 @@ beforeEach(() => {
     save() {},
     restore() {},
     drawImage() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {
+      strokes++
+    },
     set fillStyle(c: string) {
       colors.push(c)
     },
@@ -113,6 +121,8 @@ const sizeCanvas = (width: number, height: number) => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'clientWidth', { configurable: true, get: () => width })
   Object.defineProperty(HTMLCanvasElement.prototype, 'clientHeight', { configurable: true, get: () => height })
 }
+
+const DISCORD_ME = 'https://discord.com/api/v10/users/@me'
 
 const calls = (prefix: string) => fetchMock.mock.calls.filter(([u]) => String(u).startsWith(prefix))
 
@@ -237,7 +247,7 @@ describe('App', () => {
     mockDocs.set('pixels/2_2', { x: 2, y: 2, color: '#123456', author_name: 'alice', updated_at: '2026-01-01T00:00:00Z' })
     const { click } = await setup()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Select' }))
     click()
     expect(await screen.findByTestId('info')).toHaveTextContent('by alice')
 
@@ -262,7 +272,7 @@ describe('App', () => {
     })
 
     const { click } = await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Select' }))
     click()
 
     expect(await screen.findByTestId('info')).toHaveTextContent('by bob')
@@ -272,10 +282,79 @@ describe('App', () => {
     expect(screen.queryByTestId('info')).toBeNull()
   })
 
-  it('reports a pixel that was never painted during inspection', async () => {
+  it('reports a pixel that was never painted, switching to select on shift-click', async () => {
     const { click } = await setup()
     click({ shiftKey: true })
     expect(await screen.findByTestId('info')).toHaveTextContent('Never painted')
+    expect(screen.getByRole('radio', { name: 'Select' })).toBeChecked()
+    expect(screen.queryByLabelText('Brush')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Draw' }))
+    expect(screen.getByLabelText('Brush')).toBeInTheDocument()
+  })
+
+  it('shows the Discord profile and hides the panel behind an avatar button', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', global_name: 'Nelly', avatar: 'abc' } }
+    await setup()
+
+    const avatar = await screen.findByRole('img', { name: 'Nelly' })
+    expect(avatar).toHaveAttribute('src', 'https://cdn.discordapp.com/avatars/80351110224678912/abc.png?size=128')
+    expect(calls(DISCORD_ME)[0][1].headers.Authorization).toBe('Bearer tok')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    expect(screen.queryByRole('complementary', { name: 'Discord' })).toBeNull()
+    const unhide = screen.getByRole('button', { name: 'Show Discord panel' })
+    expect(unhide.querySelector('img')).toHaveAttribute('alt', 'Nelly')
+
+    fireEvent.click(unhide)
+    expect(screen.getByRole('complementary', { name: 'Discord' })).toBeInTheDocument()
+  })
+
+  it('cannot hide the Discord panel while logged out, and reopens it on logout', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    // No profile came back: the button still works, without a picture.
+    expect(screen.getByRole('button', { name: 'Show Discord panel' }).querySelector('img')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Discord panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    expect(screen.queryByRole('button', { name: 'Hide Discord panel' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Discord' })).toBeInTheDocument()
+  })
+
+  it('logs out when Discord rejects the token', async () => {
+    sessionStorage.setItem('pixelwar_token', 'stale')
+    replies[DISCORD_ME] = { status: 401 }
+    await setup()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Session expired: please log in again')
+    expect(sessionStorage.getItem('pixelwar_token')).toBeNull()
+    expect(screen.getByRole('button', { name: /login with discord/i })).toBeInTheDocument()
+  })
+
+  it('draws pixel grid lines by default and toggles them off', async () => {
+    sizeCanvas(320, 200)
+    const { canvas } = await setup()
+    await waitFor(() => expect(strokes).toBeGreaterThan(0))
+
+    const toggle = screen.getByRole('checkbox', { name: 'Grid' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    const before = strokes
+    fireEvent.wheel(canvas, { deltaY: -1 })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(strokes).toBe(before)
+  })
+
+  it('lets the grid be dragged fully off screen', async () => {
+    const { canvas } = await setup()
+    fireEvent.pointerDown(canvas, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 500, clientY: 500, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 500, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 10, clientY: 10 })
+    // The point under the cursor is now left of and above the grid.
+    expect(screen.getByLabelText('Cursor and zoom')).toHaveTextContent('—')
   })
 
   it('updates canvas when live pixel changes arrive via a strip listener', async () => {
@@ -336,13 +415,14 @@ describe('App', () => {
 
   it('zoomed out past 16 tiles, loads tiles once and drops live strips after a delay', async () => {
     sizeCanvas(1280, 800)
-    tileDocs.set('5_3', [{ x: 1300, y: 800, color: '#abcdef', author_name: 'dan', updated_at: '2026-01-01T00:00:00Z' }])
+    // The view starts right of the Discord panel, so tile 4 is the last column in view.
+    tileDocs.set('4_3', [{ x: 1100, y: 800, color: '#abcdef', author_name: 'dan', updated_at: '2026-01-01T00:00:00Z' }])
     const { canvas } = await setup()
     for (let i = 0; i < 12; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
     expect(await screen.findByText(/x1\.0/)).toBeInTheDocument()
 
     await waitFor(() => expect(colors).toContain('#abcdef'))
-    expect(tileLoads.filter((t) => t === '5_3')).toHaveLength(1)
+    expect(tileLoads.filter((t) => t === '4_3')).toHaveLength(1)
     // Unsubscribing waits 2 s, so a zoom wobble does not re-read whole strips.
     expect(queryListeners.size).toBeGreaterThan(0)
     await waitFor(() => expect(queryListeners.size).toBe(0), { timeout: 3000 })
@@ -350,10 +430,10 @@ describe('App', () => {
 
   it('pages a tile load past 10000 pixels', async () => {
     sizeCanvas(1280, 800)
-    tileDocs.set('5_3', Array.from({ length: 10000 }, (_, i) => ({ x: 1280 + (i % 256), y: 768 + Math.floor(i / 256), color: '#010203' })))
+    tileDocs.set('4_3', Array.from({ length: 10000 }, (_, i) => ({ x: 1024 + (i % 256), y: 768 + Math.floor(i / 256), color: '#010203' })))
     const { canvas } = await setup()
     for (let i = 0; i < 12; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
-    await waitFor(() => expect(tileLoads.filter((t) => t === '5_3')).toHaveLength(2))
+    await waitFor(() => expect(tileLoads.filter((t) => t === '4_3')).toHaveLength(2))
   })
 
   it('reloads a fully live tile with a one-shot query when its strip listener fails', async () => {

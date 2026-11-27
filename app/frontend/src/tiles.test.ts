@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { TileCache, type Pixel } from './tiles'
+import { drawGridLines, TileCache, type Pixel } from './tiles'
 
 const painted: string[] = []
 beforeEach(() => {
@@ -64,5 +64,27 @@ describe('TileCache', () => {
       [1, 1],
       [2, 1],
     ])
+  })
+})
+
+describe('drawGridLines', () => {
+  const ctx = () => {
+    const lines: number[] = []
+    const c = { save() {}, restore() {}, beginPath() {}, stroke() {}, moveTo() {}, lineTo: (x: number) => lines.push(x) }
+    return { c: c as unknown as CanvasRenderingContext2D, lines }
+  }
+
+  it('strokes one line per pixel edge on screen', () => {
+    const { c, lines } = ctx()
+    drawGridLines(c, { x: 0, y: 0, scale: 10 }, 30, 20, 100)
+    // 4 vertical + 3 horizontal edges.
+    expect(lines).toHaveLength(7)
+  })
+
+  it('skips low zoom and a grid that is off screen', () => {
+    const { c, lines } = ctx()
+    drawGridLines(c, { x: 0, y: 0, scale: 2 }, 30, 20, 100)
+    drawGridLines(c, { x: -50, y: 0, scale: 10 }, 30, 20, 100)
+    expect(lines).toHaveLength(0)
   })
 })

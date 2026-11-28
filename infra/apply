@@ -26,7 +26,9 @@ ALL_ORDER = ["bootstrap", "foundation", "frontend", "gke", "runners", FUNCTIONS]
 
 
 def run(cmd, cwd, env=None, capture=False):
-    print(f"+ {' '.join(cmd)}", flush=True)
+    line = f"+ {' '.join(cmd)}"
+    # Skip ANSI codes when output is redirected (e.g. to apply.log)
+    print(f"\033[1m{line}\033[0m" if sys.stdout.isatty() else line, flush=True)
     r = subprocess.run(cmd, cwd=cwd, env=env, text=True, capture_output=capture)
     if r.returncode:
         sys.exit(r.returncode)

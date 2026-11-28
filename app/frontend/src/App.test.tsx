@@ -272,6 +272,19 @@ describe('App', () => {
     expect(calls('/api/pixels')).toHaveLength(2)
   })
 
+  it('keeps only the newest version of a pixel buffered twice', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies['/api/pixels'] = { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } }
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    click()
+    expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('1 px buffered')
+    fireEvent.click(screen.getByRole('button', { name: 'Color blue' }))
+    click()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByLabelText('Buffered pixels')).toHaveTextContent('1 px buffered')
+  })
+
   it('draws the pixels of the chosen shape, outline and rectangle height', async () => {
     sessionStorage.setItem('pixelwar_token', 'token_123')
     const { click, canvas } = await setup()

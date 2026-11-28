@@ -664,12 +664,17 @@ export default function App({
       setError(`${DRAW_ERRORS[429]} (retry in ${Math.ceil((quota!.resetAt - clock()) / 1000)}s)`)
       return
     }
+    // Without Buffer a brush is all or nothing. The quota is unknown until the first draw replies.
+    let left = quota ? remainingAt(quota, clock()) : Infinity
+    if (cells.length > left) {
+      setError(`Brush too big: ${cells.length} px, ${left} left this minute (turn on Buffer to queue it)`)
+      return
+    }
 
     // One request per pixel, in order; stops where the quota runs out instead of collecting 429s.
     // NOTE: Sequential on purpose: web-proxy's quota check is not atomic, so parallel requests could
     // all get a 202 and then be dropped by draw-pixel.
     let drawn = 0
-    let left = quota ? remainingAt(quota, clock()) : Infinity
     try {
       for (const [i, [cx, cy]] of cells.entries()) {
         if (left <= 0) break

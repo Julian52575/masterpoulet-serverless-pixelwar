@@ -20,7 +20,7 @@ export class TileCache {
   constructor(
     readonly tileSize: number,
     readonly gridSize: number,
-    private readonly maxTiles = 200,
+    readonly maxTiles = 200,
   ) {}
 
   has(tx: number, ty: number) {

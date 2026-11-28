@@ -31,6 +31,7 @@ import { MAX_DRAWS, type Draw } from './DrawFeed'
 import { loadView, saveView } from './view'
 import { Scrollbar } from './Scrollbar'
 import { DrawBubbles } from './DrawBubbles'
+import { drawMinimap, loadCorners, Minimap } from './Minimap'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
 
@@ -50,7 +51,7 @@ function storedApiBase() {
   }
 }
 const BYPASS_DISCORD = import.meta.env.VITE_BYPASS_DISCORD === 'true'
-const MIN_SCALE = 1
+const MIN_SCALE = 0.1
 const MAX_SCALE = 64
 const DEFAULT_CONFIG: Config = {
   size: 10000,
@@ -170,6 +171,9 @@ export default function App({
   const stripSubs = useRef<Map<string, { unsub: () => void; timer?: number }>>(new Map())
   const failedUntil = useRef<Map<string, number>>(new Map())
   const [retryTick, setRetryTick] = useState(0)
+  const minimapRef = useRef<HTMLCanvasElement>(null)
+  // Tile corners fetched once for the minimap; loaded tiles override them with live pixels.
+  const cornersRef = useRef(new Map<string, string>())
 
   const render = useCallback(() => {
     frame.current = 0
@@ -187,6 +191,14 @@ export default function App({
       drawGridLines(ctx, v, canvas.width, canvas.height, gridSize, { stepX: STRIP_WIDTH, stepY: tileSize, lineWidth: 2, minScale: 0 })
     if (g.tiles)
       drawGridLines(ctx, v, canvas.width, canvas.height, gridSize, { stepX: tileSize, stepY: tileSize, lineWidth: 4, minScale: 0 })
+    const mm = minimapRef.current?.getContext('2d')
+    if (mm)
+      drawMinimap(
+        mm,
+        gridSize,
+        tileSize,
+        (tx, ty) => cacheRef.current.get(tx * tileSize, ty * tileSize)?.color ?? cornersRef.current.get(`${tx},${ty}`),
+      )
   }, [])
 
   // Bursts of deltas are coalesced into one repaint per frame.
@@ -297,6 +309,7 @@ export default function App({
       if (clearedMs !== null && (lastClearedAt.current === null || clearedMs > lastClearedAt.current)) {
         lastClearedAt.current = clearedMs
         cacheRef.current.clear()
+        cornersRef.current.clear()
         setInfo(null)
         schedule()
       }
@@ -325,6 +338,22 @@ export default function App({
     const timer = window.setTimeout(() => saveView(view), 300)
     return () => window.clearTimeout(timer)
   }, [view])
+
+  // NOTE: Fetched once per load (up to one read per tile); corners of tiles never loaded since go stale.
+  useEffect(() => {
+    if (!db) return
+    let cancelled = false
+    loadCorners(db, config.size, config.tile)
+      .then((colors) => {
+        if (cancelled) return
+        cornersRef.current = colors
+        schedule()
+      })
+      .catch((err) => console.error(`minimap load failed: ${err.code} ${err.message}`))
+    return () => {
+      cancelled = true
+    }
+  }, [db, config.size, config.tile, schedule])
 
   useEffect(() => {
     cacheRef.current = cache
@@ -355,7 +384,9 @@ export default function App({
     const now = Date.now()
     const blocked = (key: string) => (failedUntil.current.get(key) ?? 0) > now
 
-    for (const [tx, ty] of tiles) {
+    // Zoomed far out, more tiles are visible than the cache holds: loading them would evict and
+    // refetch visible tiles on every pan, so only what is already in memory is shown.
+    for (const [tx, ty] of tiles.length > cache.maxTiles ? [] : tiles) {
       const key = `${tx}_${ty}`
       if (cache.has(tx, ty) || blocked(key)) continue
       const gen = cache.open(tx, ty)
@@ -735,10 +766,19 @@ export default function App({
         onScroll={(y) => setView((v) => ({ ...v, y }))}
       />
 
-      <output className="readout" aria-label="Cursor and zoom">
-        <span>{hover ? `(${hover.x}, ${hover.y})` : '—'}</span>
-        <span>x{view.scale.toFixed(1)}</span>
-      </output>
+      <Minimap
+        canvasRef={minimapRef}
+        view={view}
+        width={dims.width}
+        height={dims.height}
+        gridSize={config.size}
+        onCenter={(x, y) => setView((v) => ({ ...v, x: x - dims.width / v.scale / 2, y: y - dims.height / v.scale / 2 }))}
+      >
+        <output className="readout" aria-label="Cursor and zoom">
+          <span>{hover ? `(${hover.x}, ${hover.y})` : '—'}</span>
+          <span>x{view.scale.toFixed(1)}</span>
+        </output>
+      </Minimap>
     </main>
   )
 }

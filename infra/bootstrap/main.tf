@@ -66,7 +66,7 @@ resource "google_service_account" "deployer" {
   depends_on = [google_project_service.api]
 }
 
-# Shared saved queries (serverless/functions/logging.tf): no predefined role short of logging.admin can share them.
+# Shared saved queries (serverless/functions/logging.tf): among the predefined logging roles, only logging.admin can share them.
 resource "google_project_iam_custom_role" "saved_queries" {
   role_id     = "pixelwarSavedQueryWriter"
   title       = "Pixelwar shared saved query writer"

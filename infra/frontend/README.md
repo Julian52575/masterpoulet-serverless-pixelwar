@@ -7,6 +7,21 @@ The built SPA (`app/frontend/dist`) is served by Firebase Hosting on the project
 
 Config: `app/frontend/firebase.json` (SPA rewrite, `index.html` no-cache, `/assets/**` immutable).
 
+## Deploy flow
+
+```mermaid
+flowchart LR
+  TF["Terraform: enable firebasehosting.googleapis.com"]
+  Outs[["serverless/functions outputs<br/>api_base_url, firebase_web_api_key, app_id"]]
+  Build["CI: npm run build<br/>app/frontend → dist"]
+  Deploy["firebase deploy --only hosting"]
+  Site["https://&lt;project&gt;.web.app<br/>SPA rewrite, CDN, HTTPS"]
+  GW[API Gateway]
+  TF --> Deploy
+  Outs --> Build --> Deploy --> Site
+  Site -- "/api/* via VITE_API_BASE" --> GW
+```
+
 ## One-time setup
 
 - Grant the deployer service account (`DEPLOYER_SA`) `roles/firebasehosting.admin`.

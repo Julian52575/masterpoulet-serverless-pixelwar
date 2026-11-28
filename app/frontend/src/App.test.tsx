@@ -572,7 +572,15 @@ describe('App', () => {
     const countdown = screen.getByLabelText('Quota reset countdown')
     expect(countdown.textContent).toMatch(/^\d{2}:\d{3}:\d{3}$/)
     expect(Number(countdown.textContent!.slice(0, 2))).toBeLessThanOrEqual(41)
-    expect(screen.getByRole('button', { name: 'Show Discord panel' })).toHaveClass('limited')
+    const stats = screen.getByRole('button', { name: 'Show Discord panel' })
+    expect(stats).toHaveClass('limited')
+    // The outline beats: its strength is fed to the stylesheet every frame.
+    const beats = new Set<string>()
+    await waitFor(() => {
+      beats.add(stats.style.getPropertyValue('--beat'))
+      expect(beats.size).toBeGreaterThan(2)
+    })
+    expect([...beats].every((b) => Number(b) >= 0 && Number(b) <= 1)).toBe(true)
 
     // Limited: the next click is refused without a request.
     click()

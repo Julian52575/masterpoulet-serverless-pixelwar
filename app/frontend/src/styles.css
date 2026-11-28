@@ -865,11 +865,11 @@ button:hover {
     bottom: calc(var(--tools-h) + var(--gap));
   }
 
-  /* Shrunk from the corner; the pull-up keeps the readout sitting on it. */
+  /* Grown from the corner (192px); the margin keeps the readout sitting on it. */
   .minimap {
-    transform: scale(0.6);
+    transform: scale(1.2);
     transform-origin: bottom right;
-    margin-top: -64px;
+    margin-top: 32px;
   }
 
   .bubbles {
@@ -878,6 +878,6 @@ button:hover {
 
   /* Clear of the minimap on the right. */
   .bubble {
-    max-width: calc(100vw - 96px - 3 * var(--gap));
+    max-width: calc(100vw - 192px - 3 * var(--gap));
   }
 }

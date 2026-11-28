@@ -1,0 +1,23 @@
+# @pixelwar/shared
+
+Code every Pixelwar function uses, kept in one place instead of one copy per function.
+
+| Module | Use |
+| --- | --- |
+| `@pixelwar/shared/tracing` | OpenTelemetry setup, spans, W3C trace context for Pub/Sub, trace fields for the logs (see [bot/README.md](../bot/README.md#tracing)) |
+| `@pixelwar/shared/logger` | `createLogger(defaultService)`: JSON log lines for Cloud Logging, with the trace fields. Each function's `logger.js` names its service |
+| `@pixelwar/shared/testing` | `InMemorySpanExporter`, `SpanKind`, `SpanStatusCode`, so function tests need no OpenTelemetry dependency |
+
+## How functions get it
+
+Each function declares `"@pixelwar/shared": "file:../../shared"` and has an `.npmrc` with `install-links=true`: npm installs the package as a copy, and its dependencies are locked in the function's own `package-lock.json`.
+
+Because it is a copy, **run `npm install` in a function after changing this package**, or its tests keep using the old version. CI always installs fresh.
+
+## Deployment
+
+Cloud Build only sees one function's zip, where `../../shared` does not exist. Terraform runs `infra/serverless/functions/stage_function.py` for each function: it copies the function and this package (the files listed in `package.json`) to `.build/functions/<name>/`, and rewrites the dependency to `file:shared`. The local images (`Dockerfile`, `Dev.Dockerfile`) are built from `app/functions` for the same reason.
+
+## Tests
+
+`npm test` here. Add a module to `files` and `exports` in `package.json`, or it is not shipped.

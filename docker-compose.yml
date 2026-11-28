@@ -65,16 +65,16 @@ services:
 
   draw-pixel:
     build:
-      context: ./app/functions/bot/draw-pixel
-      dockerfile: Dev.Dockerfile
+      context: ./app/functions
+      dockerfile: bot/draw-pixel/Dev.Dockerfile
     environment:
       PORT: 8080
       FIRESTORE_EMULATOR_HOST: firestore:8080
       GOOGLE_CLOUD_PROJECT: local-project
       TRACING_ENABLED: "false"
     volumes:
-      - ./app/functions/bot/draw-pixel:/app
-      - draw-pixel-node-modules:/app/node_modules
+      - ./app/functions/bot/draw-pixel:/functions/bot/draw-pixel
+      - draw-pixel-modules:/functions/bot/draw-pixel/node_modules
     depends_on:
       firestore:
         condition: service_healthy
@@ -87,8 +87,8 @@ services:
 
   web-proxy:
     build:
-      context: ./app/functions/bot/web-proxy
-      dockerfile: Dev.Dockerfile
+      context: ./app/functions
+      dockerfile: bot/web-proxy/Dev.Dockerfile
     environment:
       PORT: 8080
       DRAW_TOPIC: draw-pixel
@@ -98,8 +98,8 @@ services:
       GOOGLE_CLOUD_PROJECT: local-project
       TRACING_ENABLED: "false"
     volumes:
-      - ./app/functions/bot/web-proxy:/app
-      - web-proxy-node-modules:/app/node_modules
+      - ./app/functions/bot/web-proxy:/functions/bot/web-proxy
+      - web-proxy-modules:/functions/bot/web-proxy/node_modules
     depends_on:
       firestore:
         condition: service_healthy
@@ -119,8 +119,8 @@ services:
 
   web-auth:
     build:
-      context: ./app/functions/bot/web-auth
-      dockerfile: Dev.Dockerfile
+      context: ./app/functions
+      dockerfile: bot/web-auth/Dev.Dockerfile
     environment:
       PORT: 8080
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-1568285849328812186}
@@ -129,8 +129,8 @@ services:
       OAUTH_REDIRECT_URI: ${OAUTH_REDIRECT_URI:-http://localhost:8000/api/auth/callback}
       TRACING_ENABLED: "false"
     volumes:
-      - ./app/functions/bot/web-auth:/app
-      - web-auth-node-modules:/app/node_modules
+      - ./app/functions/bot/web-auth:/functions/bot/web-auth
+      - web-auth-modules:/functions/bot/web-auth/node_modules
     labels:
       - traefik.enable=true
       - traefik.http.routers.web-auth.rule=PathPrefix(`/api/auth`)
@@ -172,6 +172,6 @@ services:
 
 volumes:
   frontend-node-modules:
-  draw-pixel-node-modules:
-  web-proxy-node-modules:
-  web-auth-node-modules:
+  draw-pixel-modules:
+  web-proxy-modules:
+  web-auth-modules:

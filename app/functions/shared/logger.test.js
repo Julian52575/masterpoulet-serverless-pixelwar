@@ -1,6 +1,8 @@
 const { test, describe, mock } = require("node:test");
 const assert = require("node:assert/strict");
-const { log } = require("./logger");
+const { createLogger } = require("./logger");
+
+const log = createLogger("some-service", {});
 
 function capture(method, fn) {
   const spy = mock.method(console, method, () => {});
@@ -19,7 +21,7 @@ describe("logger", () => {
     const entry = JSON.parse(line);
     assert.equal(entry.severity, "INFO");
     assert.equal(entry.message, "hello");
-    assert.equal(entry.function, "discord-proxy");
+    assert.equal(entry.function, "some-service");
     assert.equal(entry.correlation_id, "abc");
     assert.ok(!Number.isNaN(Date.parse(entry.timestamp)));
   });
@@ -44,7 +46,13 @@ describe("logger", () => {
     const entry = JSON.parse(line);
     assert.equal(entry.severity, "INFO");
     assert.equal(entry.message, "real");
-    assert.equal(entry.function, "discord-proxy");
+    assert.equal(entry.function, "some-service");
+  });
+
+  test("names the function after K_SERVICE when Cloud Run sets it", () => {
+    const deployed = createLogger("some-service", { K_SERVICE: "draw-pixel-prod" });
+    const [line] = capture("log", () => deployed.info("hello"));
+    assert.equal(JSON.parse(line).function, "draw-pixel-prod");
   });
 
   test("works without extra fields", () => {

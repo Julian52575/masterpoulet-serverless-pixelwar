@@ -1,4 +1,4 @@
-const { startTracing, flushTraces, inSpan, recordStatus, SpanKind } = require("./tracing");
+const { startTracing, flushTraces, inSpan, recordStatus, SpanKind } = require("@pixelwar/shared/tracing");
 
 startTracing({ service: "web-proxy" });
 

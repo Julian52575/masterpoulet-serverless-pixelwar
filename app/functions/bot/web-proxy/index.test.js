@@ -1,12 +1,14 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
+const { isolateFromCloud } = require("@pixelwar/shared/testing");
 
 describe("index.js", () => {
   let server;
   let baseUrl;
 
   before(async () => {
+    isolateFromCloud();
     process.env.DRAW_TOPIC = "draw-pixel";
     require("./index");
     const { getTestServer } = require("@google-cloud/functions-framework/testing");

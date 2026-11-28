@@ -108,6 +108,7 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
     fillRect() {},
     clearRect() {},
+    strokeRect() {},
     save() {},
     restore() {},
     drawImage() {},
@@ -296,6 +297,33 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
     click()
     await waitFor(() => expect(calls('/api/pixels')).toHaveLength(7))
+  })
+
+  it('refuses a brush bigger than the base rate limit before any draw replied, unless Buffer is on', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const { click } = await setup()
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '5' } })
+    click()
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Brush too big: 25 px, the limit is 20 px per minute (turn on Buffer to queue it)',
+    )
+    expect(calls('/api/pixels')).toHaveLength(0)
+
+    replies['/api/pixels'] = { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } }
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    click()
+    expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('25 px buffered')
+  })
+
+  it('clears the buffer when its count is clicked', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies['/api/pixels'] = { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } }
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+    fireEvent.click(await screen.findByRole('button', { name: 'Buffered pixels' }))
+    expect(screen.queryByLabelText('Buffered pixels')).toBeNull()
   })
 
   it('keeps only the newest version of a pixel buffered twice', async () => {
@@ -701,6 +729,22 @@ describe('App', () => {
     expect(strokes).toBe(before)
   })
 
+  it('renders never-painted pixels white, or transparent when toggled', async () => {
+    sizeCanvas(320, 200)
+    const { canvas } = await setup()
+    await waitFor(() => expect(colors).toContain('#ffffff'))
+
+    const white = screen.getByRole('checkbox', { name: 'White' })
+    expect(white).toBeChecked()
+    fireEvent.click(white)
+    await new Promise((r) => setTimeout(r, 50))
+    colors.length = 0
+    fireEvent.wheel(canvas, { deltaY: -1 })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(colors).not.toContain('#ffffff')
+    expect(screen.getByRole('slider', { name: 'Minimap' })).toHaveClass('transparent')
+  })
+
   it('draws the tile and strip grids when toggled on, even zoomed out', async () => {
     sizeCanvas(320, 200)
     const { canvas } = await setup()
@@ -981,6 +1025,21 @@ describe('App', () => {
 
     fireEvent.wheel(canvas, { deltaY: 1, clientX: 10, clientY: 10 })
     expect(await screen.findByText(/x8\.0/)).toBeInTheDocument()
+  })
+
+  it('pinch-zooms with two fingers without drawing', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    const { canvas } = await setup()
+    const touch = { pointerType: 'touch' }
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1, ...touch })
+    fireEvent.pointerDown(canvas, { clientX: 120, clientY: 100, pointerId: 2, ...touch })
+    fireEvent.pointerMove(canvas, { clientX: 140, clientY: 100, pointerId: 2, ...touch })
+    expect(await screen.findByText(/x16\.0/)).toBeInTheDocument()
+
+    fireEvent.pointerUp(canvas, { clientX: 140, clientY: 100, pointerId: 2, ...touch })
+    fireEvent.pointerUp(canvas, { clientX: 100, clientY: 100, pointerId: 1, ...touch })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls('/api/pixels')).toHaveLength(0)
   })
 
   it('listens to all 8 strips of a fully live tile without a one-shot load', async () => {

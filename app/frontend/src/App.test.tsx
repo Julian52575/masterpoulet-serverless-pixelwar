@@ -268,7 +268,7 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
     click()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Slow down: rate limited (2/4 pixels drawn')
+    expect((await screen.findByRole('alert')).textContent).toBe('Slow down: rate limited (2/4 pixels drawn)')
     expect(calls('/api/pixels')).toHaveLength(2)
   })
 

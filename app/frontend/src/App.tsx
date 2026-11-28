@@ -28,6 +28,9 @@ import { countCells, nextPixel, settle, type Pending, type PixelBody } from './b
 import { clock, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
 import { MAX_DRAWS, type Draw } from './DrawFeed'
+import { loadView, saveView } from './view'
+import { Scrollbar } from './Scrollbar'
+import { DrawBubbles } from './DrawBubbles'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
 
@@ -52,7 +55,7 @@ const MAX_SCALE = 64
 const DEFAULT_CONFIG: Config = {
   size: 10000,
   tile: 256,
-  maxBrush: 16,
+  maxBrush: 1000,
   palette: {
     black: '#000000',
     white: '#ffffff',
@@ -127,7 +130,8 @@ export default function App({
   const config = DEFAULT_CONFIG
   const cache = useMemo(() => new TileCache(config.tile, config.size), [config.tile, config.size])
   const cacheRef = useRef(cache)
-  const [view, setView] = useState<View>({ x: 0, y: 0, scale: 8 })
+  const [restoredView] = useState(() => loadView(MIN_SCALE, MAX_SCALE))
+  const [view, setView] = useState<View>(() => restoredView ?? { x: 0, y: 0, scale: 8 })
   const viewRef = useRef(view)
   const [dims, setDims] = useState({ width: 0, height: 0 })
   const frame = useRef(0)
@@ -311,10 +315,16 @@ export default function App({
     }
     resize()
     // Starts the grid's corner just right of the Discord panel (a third of the width) instead of under it.
-    if (canvas.width > 0) setView((v) => ({ ...v, x: -(canvas.width / 3 + 24) / v.scale, y: -24 / v.scale }))
+    if (canvas.width > 0 && !restoredView) setView((v) => ({ ...v, x: -(canvas.width / 3 + 24) / v.scale, y: -24 / v.scale }))
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
+
+  // Debounced so panning does not write to storage on every frame.
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveView(view), 300)
+    return () => window.clearTimeout(timer)
+  }, [view])
 
   useEffect(() => {
     cacheRef.current = cache
@@ -706,6 +716,24 @@ export default function App({
           )}
         </div>
       )}
+
+      <DrawBubbles draws={draws} profile={profile} active={Boolean(token) && !discordOpen} />
+
+      <Scrollbar
+        axis="x"
+        className={discordOpen || !token ? 'beside-discord' : undefined}
+        offset={view.x}
+        scale={view.scale}
+        total={config.size}
+        onScroll={(x) => setView((v) => ({ ...v, x }))}
+      />
+      <Scrollbar
+        axis="y"
+        offset={view.y}
+        scale={view.scale}
+        total={config.size}
+        onScroll={(y) => setView((v) => ({ ...v, y }))}
+      />
 
       <output className="readout" aria-label="Cursor and zoom">
         <span>{hover ? `(${hover.x}, ${hover.y})` : '—'}</span>

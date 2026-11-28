@@ -9,7 +9,7 @@ const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() :
 
 // TODO: Store the author's avatar hash on pixel docs (draw-pixel): until then, other users get
 // Discord's default avatar for their id.
-function authorAvatar(draw: Draw, profile: Profile | null) {
+export function authorAvatar(draw: Draw, profile: Profile | null) {
   if (!draw.authorId || !/^\d+$/.test(draw.authorId)) return null
   if (profile?.id === draw.authorId) return profile.avatarUrl
   return avatarUrl({ id: draw.authorId })

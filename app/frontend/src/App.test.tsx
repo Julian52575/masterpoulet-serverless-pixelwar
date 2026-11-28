@@ -272,6 +272,32 @@ describe('App', () => {
     expect(calls('/api/pixels')).toHaveLength(2)
   })
 
+  it('refuses a brush bigger than the pixels left this minute unless Buffer is on', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 20, remaining: 3, reset_in_ms: 30000 } }
+    const { click } = await setup()
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
+
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+    expect((await screen.findByRole('alert')).textContent).toBe('Brush too big: 4 px, 3 left this minute (turn on Buffer to queue it)')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls('/api/pixels')).toHaveLength(1)
+
+    // A brush that fits is still drawn.
+    fireEvent.click(screen.getByRole('button', { name: 'Shape rectangle' }))
+    fireEvent.change(screen.getByLabelText('Height'), { target: { value: '1' } })
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(3))
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shape square' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(7))
+  })
+
   it('keeps only the newest version of a pixel buffered twice', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     replies['/api/pixels'] = { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } }

@@ -34,6 +34,7 @@ import { Scrollbar } from './Scrollbar'
 import { DrawBubbles } from './DrawBubbles'
 import { drawMinimap, loadCorners, Minimap } from './Minimap'
 import { playerAvatar, playerId, recordDraws, withSelf, type Player } from './players'
+import { DRAWS_KEY, isDraw, isPlayer, loadList, PLAYERS_KEY, saveList } from './session'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
 
@@ -173,8 +174,9 @@ export default function App({
   const [grids, setGrids] = useState<Grids>({ pixels: true, strips: false, tiles: false })
   const gridsRef = useRef(grids)
   const previewRef = useRef<Stroke | null>(null)
-  const [draws, setDraws] = useState<Draw[]>([])
-  const drawKey = useRef(0)
+  const [draws, setDraws] = useState<Draw[]>(() => loadList(DRAWS_KEY, isDraw, MAX_DRAWS))
+  // New keys continue after the restored ones, so the feed and bubbles see them as newer.
+  const drawKey = useRef(draws.reduce((max, d) => Math.max(max, d.key), 0))
   const [profile, setProfile] = useState<Profile | null>(null)
   const [quota, setQuota] = useState<Quota | null>(null)
   const [buffered, setBuffered] = useState(false)
@@ -186,7 +188,7 @@ export default function App({
   const [drainRetryAt, setDrainRetryAt] = useState(0)
   const [drainWake, setDrainWake] = useState(0)
   const [discordOpen, setDiscordOpen] = useState(true)
-  const [players, setPlayers] = useState<Player[]>([])
+  const [players, setPlayers] = useState<Player[]>(() => loadList(PLAYERS_KEY, isPlayer, Infinity))
   // Read by the strip listeners, which outlive renders.
   const [targetId, setTargetId] = useState<string | null>(null)
   const targetRef = useRef(targetId)
@@ -292,6 +294,10 @@ export default function App({
   useEffect(() => {
     targetRef.current = targetId
   }, [targetId])
+
+  // About half a millisecond for a full feed, so each batch is saved as it arrives.
+  useEffect(() => saveList(DRAWS_KEY, draws), [draws])
+  useEffect(() => saveList(PLAYERS_KEY, players), [players])
 
   useEffect(() => {
     queueRef.current = queue

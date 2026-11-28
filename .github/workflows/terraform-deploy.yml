@@ -28,11 +28,12 @@ permissions:
 run-name: "Terraform ${{ inputs.mode || 'apply' }} ${{ inputs.environment || 'both' }} @ ${{ inputs.ref || github.ref_name }}"
 # Serial order: foundation, functions, frontend per environment, dev before prod.
 # !cancelled() keeps later legs running after a failure; the env conditions skip unselected ones.
-# No secrets: inherit: the called job reads the Discord secrets from its dev/prod environment.
+# secrets: inherit is required: without it the called job's environment secrets (Discord) arrive empty.
 jobs:
   dev-foundation:
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow
@@ -47,6 +48,7 @@ jobs:
     needs: dev-foundation
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow
@@ -62,6 +64,7 @@ jobs:
     needs: dev-functions
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow
@@ -77,6 +80,7 @@ jobs:
     needs: dev-frontend
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow
@@ -91,6 +95,7 @@ jobs:
     needs: prod-foundation
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow
@@ -106,6 +111,7 @@ jobs:
     needs: prod-functions
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
     permissions:
       contents: read
       id-token: write # needed by the called workflow

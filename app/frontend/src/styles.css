@@ -12,6 +12,7 @@
   --discord: #5865f2;
   --ok: #4ade80;
   --danger: #f87171;
+  --limit: #ff1a1a;
   color-scheme: dark;
 }
 
@@ -196,7 +197,9 @@ body {
 }
 
 .stats.limited {
-  border-color: var(--danger);
+  border-color: var(--limit);
+  /* A ring outside the border thickens the outline without resizing the button. */
+  box-shadow: 0 0 0 2px var(--limit);
 }
 
 .stats-text {
@@ -220,7 +223,12 @@ body {
 .stats-countdown {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.8rem;
-  color: var(--danger);
+  color: var(--muted);
+}
+
+.stats.limited .stats-countdown {
+  color: var(--limit);
+  font-weight: 700;
 }
 
 .dev {

@@ -77,6 +77,8 @@ const PREVIEW_ALPHA = 0.5
 const BUFFERED_ALPHA = 0.35
 // Lets the server's window roll over before the next try.
 const RESET_SLACK_MS = 50
+// Back-to-back draws race in the backend and some get dropped, so draws are spaced out.
+const DRAW_GAP_MS = 150
 const SELECT_HIGHLIGHT = '#808080'
 
 const toPixel = (d: DocumentData): Pixel => ({
@@ -115,9 +117,11 @@ const DRAW_ERRORS: Record<number, string> = {
 export default function App({
   db = defaultDb,
   firestore = firestoreSwitch,
+  drawGapMs = DRAW_GAP_MS,
 }: {
   db?: Firestore
   firestore?: typeof firestoreSwitch
+  drawGapMs?: number
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const config = DEFAULT_CONFIG
@@ -547,8 +551,9 @@ export default function App({
     let drawn = 0
     let left = quota ? remainingAt(quota, clock()) : Infinity
     try {
-      for (const [cx, cy] of cells) {
+      for (const [i, [cx, cy]] of cells.entries()) {
         if (left <= 0) break
+        if (i > 0) await new Promise((r) => window.setTimeout(r, drawGapMs))
         const { res, next } = await postDraw({ x: cx, y: cy, color })
         if (!res.ok) {
           const retryAfter = res.headers.get('Retry-After')
@@ -585,13 +590,15 @@ export default function App({
       .then(({ res }) => {
         // NOTE: A 202 only means queued: draw-pixel may still drop the pixel when a Discord draw used
         // the quota meanwhile, and the buffer does not resend it.
-        if (res.status === 202) setQueue((q) => settle(q, head.id))
-        else if (res.status !== 429 && res.status !== 401 && res.status !== 423) setDrainRetryAt(clock() + RETRY_DELAY_MS)
+        if (res.status === 202) {
+          setQueue((q) => settle(q, head.id))
+          setDrainRetryAt(clock() + drawGapMs)
+        } else if (res.status !== 429 && res.status !== 401 && res.status !== 423) setDrainRetryAt(clock() + RETRY_DELAY_MS)
       })
       .catch(() => setDrainRetryAt(clock() + RETRY_DELAY_MS))
       .finally(() => setSending(false))
     // postDraw is rebuilt every render; the state it reads is listed here.
-  }, [queue, quota, paused, token, sending, drainRetryAt, drainWake, apiBase])
+  }, [queue, quota, paused, token, sending, drainRetryAt, drainWake, apiBase, drawGapMs])
 
 
   const onPointerUp = (e: PointerEvent) => {

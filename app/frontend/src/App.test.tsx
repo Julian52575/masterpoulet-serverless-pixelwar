@@ -126,8 +126,9 @@ const DISCORD_ME = 'https://discord.com/api/v10/users/@me'
 
 const calls = (prefix: string) => fetchMock.mock.calls.filter(([u]) => String(u).startsWith(prefix))
 
-async function setup() {
-  const utils = render(<App />)
+// No gap between draws by default, so brush tests stay fast; one test checks the real gap.
+async function setup(drawGapMs = 0) {
+  const utils = render(<App drawGapMs={drawGapMs} />)
   const canvas = utils.container.querySelector('canvas')!
   const click = (opts: object = {}) => {
     fireEvent.pointerDown(canvas, { clientX: 20, clientY: 20, pointerId: 1 })
@@ -186,6 +187,21 @@ describe('App', () => {
     await waitFor(() => expect(calls('/api/pixels')).toHaveLength(16))
     expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual(square)
     expect(calls('/api/brush')).toHaveLength(0)
+  })
+
+  it('waits between the requests of a brush', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const sentAt: number[] = []
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/pixels') sentAt.push(performance.now())
+      return reply(url === '/api/pixels' ? { status: 202, body: { accepted: 1, limit: 20, remaining: 19, reset_in_ms: 30000 } } : {})
+    })
+    const { click } = await setup(100)
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+
+    await waitFor(() => expect(sentAt).toHaveLength(4))
+    for (let i = 1; i < sentAt.length; i++) expect(sentAt[i] - sentAt[i - 1]).toBeGreaterThanOrEqual(95)
   })
 
   it('stops a brush where the quota runs out and says how much was drawn', async () => {

@@ -6,6 +6,8 @@ const { InvalidCodeError, DiscordUnavailableError } = require("./oauth");
 const APP = "https://pixelwar.example/";
 const STATE = "s".repeat(43);
 
+const RECEIVED = new Date("2026-11-28T10:00:00.000Z");
+
 function setup({ exchangeError, userError } = {}) {
   const exchanged = [];
   const oauth = {
@@ -20,7 +22,10 @@ function setup({ exchangeError, userError } = {}) {
       return { userId: "42", username: "Alice" };
     }
   };
-  return { handle: createHandler({ oauth, appUrl: APP, randomState: () => STATE }), exchanged };
+  const traces = [];
+  const recordTrace = async (requestId, fragment) => { traces.push({ requestId, ...fragment }); };
+  const handle = createHandler({ oauth, appUrl: APP, randomState: () => STATE, recordTrace, now: () => RECEIVED, newRequestId: () => "req-1" });
+  return { handle, exchanged, traces };
 }
 
 const callback = (query, cookie = `${STATE_COOKIE}=${STATE}`) => ({
@@ -176,5 +181,52 @@ describe("correlation id", () => {
     const { result: res, entries } = await quiet(() => handle(callback({ code: "abc", state: STATE })));
     const failure = entries.find((entry) => entry.message === "discord login failed");
     assert.equal(failure.correlation_id, res.headers["x-correlation-id"]);
+  });
+});
+
+describe("login trace record", () => {
+  test("a successful login records the user, the redirect and a successful outcome", async () => {
+    const { handle, traces } = setup();
+    const { result: res } = await quiet(() => handle(callback({ code: "good-code", state: STATE })));
+
+    assert.equal(res.headers["x-request-id"], "req-1");
+    assert.deepEqual(traces, [{
+      requestId: "req-1",
+      source: "web",
+      correlationId: res.headers["x-correlation-id"],
+      request: { received_at: RECEIVED, user_id: "42", username: "Alice", route: "callback" },
+      response: { status: 302 },
+      outcome: { ok: true }
+    }]);
+  });
+
+  const failures = [
+    ["a cancelled login", {}, { error: "access_denied", state: STATE }, "unauthorized"],
+    ["a forged state", {}, { code: "good-code", state: "x".repeat(43) }, "invalid_request"],
+    ["a malformed code", {}, { code: "bad code!", state: STATE }, "invalid_request"],
+    ["a code Discord refuses", { exchangeError: new InvalidCodeError("bad code") }, { code: "good-code", state: STATE }, "invalid_request"],
+    ["Discord being down", { exchangeError: new DiscordUnavailableError("down") }, { code: "good-code", state: STATE }, "discord_error"]
+  ];
+  for (const [name, options, query, reason] of failures) {
+    test(`keeps ${name} with no user and the reason ${reason}`, async () => {
+      const { handle, traces } = setup(options);
+      await quiet(() => handle(callback(query)));
+      assert.equal(traces.length, 1);
+      assert.equal(traces[0].request.user_id, null);
+      assert.deepEqual(traces[0].response, { status: 302 });
+      assert.deepEqual(traces[0].outcome, { ok: false, reason });
+    });
+  }
+
+  test("records an internal error and still fails when something unexpected throws", async () => {
+    const { handle, traces } = setup({ userError: new TypeError("bug") });
+    await assert.rejects(quiet(() => handle(callback({ code: "good-code", state: STATE }))), TypeError);
+    assert.deepEqual(traces[0].outcome, { ok: false, reason: "internal_error" });
+  });
+
+  test("the login redirect itself is not recorded: only the callback is", async () => {
+    const { handle, traces } = setup();
+    await quiet(() => handle({ method: "GET", path: "/api/auth/login", headers: {} }));
+    assert.equal(traces.length, 0);
   });
 });

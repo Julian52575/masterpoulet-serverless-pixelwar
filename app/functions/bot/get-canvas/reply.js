@@ -1,5 +1,6 @@
 const { log } = require("./logger");
 
+// Resolves to { reason: "discord_error" } when Discord refused the reply, so the trace record shows it.
 function createReplier({ discord }) {
   return async function reply(event, content, files = []) {
     try {
@@ -12,7 +13,9 @@ function createReplier({ discord }) {
         error: error.message,
         status: error.status
       });
+      return { reason: "discord_error" };
     }
+    return undefined;
   };
 }
 

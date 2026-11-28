@@ -13,7 +13,8 @@ const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-max-age": "3600"
+  "access-control-max-age": "3600",
+  "access-control-expose-headers": "x-request-id, x-correlation-id"
 };
 
 function answer(statusCode, body, correlationId, headers = {}) {
@@ -33,15 +34,10 @@ function parseBody(rawBody) {
   }
 }
 
-function createHandler({ authenticate, quota, publish, now = () => new Date() }) {
-  return async function handle({ method, path, headers = {}, rawBody = Buffer.alloc(0) }) {
-    const correlationId = correlationIdFrom(headers);
-    annotate({ correlation_id: correlationId });
-    const route = routeOf(path);
-    if (!route) return answer(404, { error: "not found" }, correlationId);
-    if (method === "OPTIONS") return { statusCode: 204, headers: { ...CORS_HEADERS, "x-correlation-id": correlationId }, body: "" };
-    if (method !== "POST") return answer(405, { error: "method not allowed" }, correlationId, { allow: "POST" });
+const STATUS_REASONS = { 400: "invalid_request", 401: "unauthorized", 423: "paused", 429: "rate_limited", 503: "discord_error" };
 
+function createHandler({ authenticate, quota, publish, recordTrace = async () => {}, now = () => new Date(), newRequestId = randomUUID }) {
+  async function decide({ headers, rawBody }, route, correlationId, requestId, trace) {
     let user;
     try {
       user = await authenticate(headers["x-forwarded-authorization"] ?? headers.authorization);
@@ -59,7 +55,8 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
       throw error;
     }
 
-    const fields = { correlation_id: correlationId, user_id: user.user_id, route, auth_cached: user.cached };
+    trace.user = user;
+    const fields = { correlation_id: correlationId, request_id: requestId, user_id: user.user_id, route, auth_cached: user.cached };
     annotate({ user_id: user.user_id, route });
 
     let draw;
@@ -92,13 +89,14 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
       username: user.username,
       rect: draw.rect,
       color: draw.color,
-      request_id: randomUUID(),
+      request_id: requestId,
       requested_at: now().toISOString(),
       correlation_id: correlationId
     };
 
     try {
       const messageId = await publish(event);
+      trace.event = { id: String(messageId), type: event.type, topic: "draw-pixel" };
       log.info("web draw published", { ...fields, message_id: messageId, area, accepted: check.accepted });
     } catch (error) {
       log.error("failed to publish web draw", { ...fields, error: error.message });
@@ -111,6 +109,36 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
       { accepted: check.accepted, limit: check.limit, remaining: check.remaining, reset_in_ms: check.resetInMs },
       correlationId
     );
+  }
+
+  return async function handle({ method, path, headers = {}, rawBody = Buffer.alloc(0) }) {
+    const correlationId = correlationIdFrom(headers);
+    annotate({ correlation_id: correlationId });
+    const route = routeOf(path);
+    if (!route) return answer(404, { error: "not found" }, correlationId);
+    if (method === "OPTIONS") return { statusCode: 204, headers: { ...CORS_HEADERS, "x-correlation-id": correlationId }, body: "" };
+    if (method !== "POST") return answer(405, { error: "method not allowed" }, correlationId, { allow: "POST" });
+
+    const requestId = newRequestId();
+    const receivedAt = now();
+    annotate({ request_id: requestId });
+    const trace = { user: null, event: null };
+    let result = answer(500, { error: "internal error" }, correlationId);
+    try {
+      result = await decide({ headers, rawBody }, route, correlationId, requestId, trace);
+      return { ...result, headers: { ...result.headers, "x-request-id": requestId } };
+    } finally {
+      // 202 leaves the outcome to draw-pixel; any other answer ends the request here.
+      const accepted = result.statusCode === 202;
+      await recordTrace(requestId, {
+        source: "web",
+        correlationId,
+        request: { received_at: receivedAt, user_id: trace.user?.user_id ?? null, username: trace.user?.username, route },
+        response: { status: result.statusCode },
+        event: trace.event ?? undefined,
+        outcome: accepted ? undefined : { ok: false, reason: STATUS_REASONS[result.statusCode] ?? "internal_error" }
+      });
+    }
   };
 }
 

@@ -106,3 +106,41 @@ resource "google_firebase_web_app" "site" {
 
   depends_on = [google_firebase_project.this]
 }
+
+# Trace records live in their own database so that writing them never grants access to game data:
+# IAM cannot be limited to one collection, but it can be limited to one database (see iam.tf).
+resource "google_firestore_database" "traces" {
+  name        = "traces"
+  location_id = var.firestore_location
+  type        = "FIRESTORE_NATIVE"
+
+  depends_on = [google_project_service.api]
+}
+
+# Successes expire after 24 h, failures after 7 days: the services set expires_at accordingly.
+resource "google_firestore_field" "traces_ttl" {
+  database   = google_firestore_database.traces.name
+  collection = "traces"
+  field      = "expires_at"
+
+  ttl_config {}
+}
+
+# TODO(Julian52575): add a google_logging_metric counting `trace record` log lines with ok=false,
+# by source and reason, once the deployer has roles/logging.configWriter (infra/bootstrap).
+
+resource "google_firebaserules_ruleset" "traces" {
+  source {
+    files {
+      name    = "traces.rules"
+      content = file("${path.module}/../../../app/functions/firestore/traces.rules")
+    }
+  }
+
+  depends_on = [google_firestore_database.traces]
+}
+
+resource "google_firebaserules_release" "traces" {
+  name         = "cloud.firestore/${google_firestore_database.traces.name}"
+  ruleset_name = google_firebaserules_ruleset.traces.name
+}

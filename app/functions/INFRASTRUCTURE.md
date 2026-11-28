@@ -71,6 +71,7 @@ Every function also takes these tracing variables:
 |---|---|
 | `GOOGLE_CLOUD_PROJECT` | the project id. **Required for tracing**: 2nd gen functions do not set it; without it the function logs `tracing disabled` and only writes logs |
 | `TRACING_ENABLED` | optional; tracing is on by default in the cloud (`K_SERVICE` is set) and off locally; `false` turns it off |
+| `TRACES_DATABASE` | optional, default `traces`: the Firestore database of the trace records |
 | `TRACE_SAMPLE_RATIO` | optional, from `0` to `1`, default `1` (every request). The decision depends only on the trace id, so all functions keep or drop the same traces |
 
 `STORAGE_API_ENDPOINT` exists only to reach a local storage emulator: do not set it in the cloud.
@@ -137,6 +138,7 @@ The message is always the same: the worker takes the snapshot id and time from t
 - **TTL policies** (`google_firestore_field` with `ttl_config`): collection `ratelimit`, field `expires_at`; collection `processed`, field `expires_at`.
 - One composite index, `google_firestore_index` on `pixels (tile ASC, x ASC)`, for the website's live strips; every other query uses the automatic single-field indexes.
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
+- Firestore database **`traces`** (native mode, same location) for the per-request trace records, with a TTL policy on `traces.expires_at` and the rules `functions/firestore/traces.rules` (deny every client) released as `cloud.firestore/traces`. A separate database because IAM can be limited to a database but not to a collection.
 - **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
 
 ## 8. Service accounts and IAM
@@ -163,6 +165,8 @@ Google service agents:
 | Pub/Sub (`service-<project number>@gcp-sa-pubsub.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on the 4 `-dlq` topics; `roles/pubsub.subscriber` on the 5 push subscriptions (both needed for dead-lettering); `roles/iam.serviceAccountTokenCreator` on `pubsub-push` (only needed on projects created before April 2021) |
 | Cloud Storage (`service-<project number>@gs-project-accounts.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on `snapshot-created` |
 | Cloud Scheduler (`service-<project number>@gcp-sa-cloudscheduler.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on `snapshot-requested` |
+
+Every function's service account also gets `roles/datastore.user` **on the `traces` database only** (IAM condition `resource.name == "projects/<project>/databases/traces"`), to write its part of the trace records without any access to game data.
 
 Every function's service account also needs `roles/logging.logWriter` (logs) and `roles/telemetry.tracesWriter` (*Cloud Telemetry Traces Writer*, to send spans to `telemetry.googleapis.com`). Without the second one, spans are dropped and the function logs `could not export traces`; requests still work.
 

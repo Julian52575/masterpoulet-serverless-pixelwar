@@ -7,6 +7,7 @@ const { createHandler, routeOf } = require("./handler");
 const { createDiscordOAuth } = require("./oauth");
 const { loadConfig } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const config = loadConfig();
 if (config.problems.length > 0) {
@@ -16,7 +17,8 @@ if (config.problems.length > 0) {
 
 const handle = createHandler({
   oauth: createDiscordOAuth(config),
-  appUrl: config.appUrl
+  appUrl: config.appUrl,
+  recordTrace: createTraceRecorder({ service: "web-auth" })
 });
 
 const INTERNAL_ERROR = { statusCode: 500, headers: { "cache-control": "no-store" }, body: "Internal Server Error" };

@@ -4,6 +4,7 @@ const { snowflakeTime } = require("./snowflake");
 const { log } = require("./logger");
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const REFUSALS = new Set(["paused", "rate_limited"]);
 const DRAW_PAUSED = "⏸️ Drawing is paused for now, try again later.";
 const drawn = ({ x, y, color }, remaining) =>
   `🎨 Pixel (${x}, ${y}) drawn in ${color}. You have ${plural(remaining, "pixel")} left this minute.`;
@@ -12,11 +13,16 @@ const rateLimited = (limit, seconds) =>
 
 function createHandlers({ limits, pixels, discord, now = () => Date.now() }) {
   const reply = createReplier({ discord });
+  // The refusal is the outcome even when Discord also failed to show it.
+  const refuse = async (event, content, reason) => {
+    await reply(event, content);
+    return { reason };
+  };
 
   return {
     draw: async (event) => {
       const checked = validateDraw(event.payload);
-      if (!checked.ok) return reply(event, checked.error);
+      if (!checked.ok) return refuse(event, checked.error, "invalid_request");
 
       const { pixel } = checked;
       const drawnAt = snowflakeTime(event.interaction_id) ?? new Date(now());
@@ -30,10 +36,10 @@ function createHandlers({ limits, pixels, discord, now = () => Date.now() }) {
         limit
       });
 
-      if (result.status === "paused") return reply(event, DRAW_PAUSED);
-      if (result.status === "rate_limited") return reply(event, rateLimited(result.limit, result.retryAfterSeconds));
+      if (result.status === "paused") return refuse(event, DRAW_PAUSED, "paused");
+      if (result.status === "rate_limited") return refuse(event, rateLimited(result.limit, result.retryAfterSeconds), "rate_limited");
 
-      await reply(event, drawn(pixel, result.remaining));
+      return reply(event, drawn(pixel, result.remaining));
     },
 
     "web.draw": async (event) => {
@@ -48,6 +54,7 @@ function createHandlers({ limits, pixels, discord, now = () => Date.now() }) {
         requested: result.requested,
         granted: result.granted
       });
+      return REFUSALS.has(result.status) ? { reason: result.status } : undefined;
     }
   };
 }

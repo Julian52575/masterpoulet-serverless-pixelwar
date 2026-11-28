@@ -6,6 +6,7 @@ Code every Pixelwar function uses, kept in one place instead of one copy per fun
 | --- | --- |
 | `@pixelwar/shared/tracing` | OpenTelemetry setup, spans, W3C trace context for Pub/Sub, trace fields for the logs (see [bot/README.md](../bot/README.md#tracing)) |
 | `@pixelwar/shared/logger` | `createLogger(defaultService)`: JSON log lines for Cloud Logging, with the trace fields. Each function's `logger.js` names its service |
+| `@pixelwar/shared/trace-record` | `createTraceRecorder({ service })`: merges a service's part of a request's trace record into `traces/{request_id}` (see [bot/README.md](../bot/README.md#trace-records)) |
 | `@pixelwar/shared/testing` | `InMemorySpanExporter`, `SpanKind`, `SpanStatusCode`, so function tests need no OpenTelemetry dependency |
 
 ## How functions get it

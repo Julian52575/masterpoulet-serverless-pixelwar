@@ -25,7 +25,7 @@ function createHandlers({ view, discord, now = () => Date.now() }) {
         duration_ms: Date.now() - started
       });
       const content = image.count === 0 ? EMPTY_CANVAS : canvasImage(image);
-      await reply(event, content, [{ name: imageName(new Date(now())), data: image.png, contentType: "image/png" }]);
+      return reply(event, content, [{ name: imageName(new Date(now())), data: image.png, contentType: "image/png" }]);
     }
   };
 }

@@ -127,10 +127,15 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-local_secret}
       APP_URL: ${APP_URL:-http://localhost:8000/}
       OAUTH_REDIRECT_URI: ${OAUTH_REDIRECT_URI:-http://localhost:8000/api/auth/callback}
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+      GOOGLE_CLOUD_PROJECT: local-project
       TRACING_ENABLED: "false"
     volumes:
       - ./app/functions/bot/web-auth:/functions/bot/web-auth
       - web-auth-modules:/functions/bot/web-auth/node_modules
+    depends_on:
+      firestore:
+        condition: service_healthy
     labels:
       - traefik.enable=true
       - traefik.http.routers.web-auth.rule=PathPrefix(`/api/auth`)

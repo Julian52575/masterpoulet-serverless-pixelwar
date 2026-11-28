@@ -169,8 +169,11 @@ publier, le modifier à la main, ni en créer un second pour les mêmes objets.
 
 GCS fournit le **verrouillage** : une opération incompatible attend ou échoue.
 Utiliser `-lock-timeout=60s` et prévenir l'équipe ; ne pas contourner le lock avec
-`-lock=false` ou `force-unlock`. Un verrou ne résout pas les conflits Git et ne
-synchronise pas deux stacks différentes.
+`-lock=false` ou `force-unlock`. Seule exception : les `plan` de la CI des pull
+requests (`ci.yml`) tournent en `-lock=false`, car ils n'écrivent jamais le state et
+une exécution annulée par un nouveau push laissait le verrou en place (voir
+[Troubleshoot](../docs/Troubleshoot.md#stale-terraform-lock-from-a-cancelled-ci-run)).
+Un verrou ne résout pas les conflits Git et ne synchronise pas deux stacks différentes.
 
 Les **outputs** donnent des informations issues du state : identifiant de
 subnet, nom du cluster ou commande de connexion. Ils peuvent manquer après un

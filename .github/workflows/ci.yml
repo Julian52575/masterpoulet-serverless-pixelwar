@@ -284,7 +284,9 @@ jobs:
       - run: terraform fmt -check
       - run: terraform init -backend-config=backends/${{ matrix.env }}.hcl -input=false
       - run: terraform validate
-      - run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock-timeout=60s
+      # No lock: a PR plan never writes state, and a run cancelled by a newer push (cancel-in-progress)
+      # would otherwise leave the lock behind and block every later plan and deploy.
+      - run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock=false
 
   # Audits THIS branch's lockfile, one workspace per matrix leg, against the
   # GitHub Advisory Database with `npm audit` -- the same advisory data

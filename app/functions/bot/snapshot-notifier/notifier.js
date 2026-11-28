@@ -1,6 +1,7 @@
 const { parseStorageEvent, InvalidEventError } = require("./cloudevent");
 const { log } = require("./logger");
 const { inSpan, recordStatus, SpanKind } = require("@pixelwar/shared/tracing");
+const { failureReason } = require("@pixelwar/shared/trace-record");
 
 const ACK = 204;
 const REJECT = 400;
@@ -34,7 +35,7 @@ function isPostTime(requestedAt, previousAt, everyMinutes) {
   return !Number.isFinite(before) || Math.floor(at / period) !== Math.floor(before / period);
 }
 
-function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, postEveryMinutes = 60 }) {
+function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, postEveryMinutes = 60, recordTrace = async () => {} }) {
   async function previousScheduledAt(manifestName) {
     if (typeof manifestName !== "string" || !MANIFEST.test(manifestName)) return null;
     let manifest = await files.readJson(manifestName);
@@ -49,12 +50,12 @@ function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, po
   async function postScheduled(name, metadata, context) {
     if (!webhook) {
       log.info("scheduled snapshot not posted: no channel webhook configured", context);
-      return { statusCode: ACK };
+      return { statusCode: ACK, outcome: { ok: true } };
     }
     try {
       if (!isPostTime(metadata.requested_at, await previousScheduledAt(metadata.manifest), postEveryMinutes)) {
         log.info("scheduled snapshot not posted: already one in this period", { ...context, post_every_minutes: postEveryMinutes });
-        return { statusCode: ACK };
+        return { statusCode: ACK, outcome: { ok: true } };
       }
 
       const url = await files.signedUrl(name, ttlMinutes);
@@ -62,14 +63,14 @@ function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, po
         content: snapshotMessage({ url, requestedAt: metadata.requested_at, pixelCount: metadata.pixel_count, ttlMinutes, title: "🕒 Scheduled snapshot" })
       });
       log.info("scheduled snapshot posted", { ...context, ttl_minutes: ttlMinutes });
-      return { statusCode: ACK };
+      return { statusCode: ACK, outcome: { ok: true } };
     } catch (error) {
       if (error.status !== undefined && !error.retryable) {
         log.warn("could not post the scheduled snapshot", { ...context, error: error.message, status: error.status });
-        return { statusCode: ACK };
+        return { statusCode: ACK, outcome: { ok: false, reason: "discord_error" } };
       }
       log.error("scheduled snapshot post failed", { ...context, error: error.message, status: error.status });
-      return { statusCode: RETRY };
+      return { statusCode: RETRY, outcome: { ok: false, reason: failureReason(error) } };
     }
   }
 
@@ -80,7 +81,7 @@ function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, po
 
     if (!metadata.application_id || !metadata.interaction_token) {
       log.warn("snapshot has no Discord interaction to answer", context);
-      return { statusCode: ACK };
+      return { statusCode: ACK, outcome: { ok: false, reason: "internal_error" } };
     }
 
     try {
@@ -90,14 +91,14 @@ function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, po
         { content: snapshotMessage({ url, requestedAt: metadata.requested_at, pixelCount: metadata.pixel_count, ttlMinutes }) }
       );
       log.info("snapshot link sent", { ...context, ttl_minutes: ttlMinutes });
-      return { statusCode: ACK };
+      return { statusCode: ACK, outcome: { ok: true } };
     } catch (error) {
       if (error.status !== undefined && !error.retryable) {
         log.warn("could not send the snapshot link to Discord", { ...context, error: error.message, status: error.status });
-        return { statusCode: ACK };
+        return { statusCode: ACK, outcome: { ok: false, reason: "discord_error" } };
       }
       log.error("snapshot notification failed", { ...context, error: error.message, status: error.status });
-      return { statusCode: RETRY };
+      return { statusCode: RETRY, outcome: { ok: false, reason: failureReason(error) } };
     }
   }
 
@@ -127,9 +128,11 @@ function createNotifier({ files, discord, bucket, ttlMinutes, webhook = null, po
 
     const context = { ...fields, correlation_id: metadata.correlation_id, snapshot_id: metadata.snapshot_id };
     return inSpan("snapshot-notifier deliver", { kind: SpanKind.CONSUMER, parent: { traceparent: metadata.traceparent }, attributes: context }, async (span) => {
-      const result = await deliver(event.name, metadata, context);
-      recordStatus(span, result.statusCode);
-      return result;
+      const { statusCode, outcome } = await deliver(event.name, metadata, context);
+      recordStatus(span, statusCode);
+      // The snapshot id is the request id: the interaction id, or scheduled-<message id>.
+      await recordTrace(metadata.snapshot_id, { outcome });
+      return { statusCode };
     });
   };
 }

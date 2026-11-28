@@ -1,17 +1,19 @@
 {
   "name": "@pixelwar/shared",
   "version": "1.0.0",
-  "description": "Code shared by every Pixelwar function: tracing and logging",
+  "description": "Code shared by every Pixelwar function: tracing, logging and trace records",
   "private": true,
   "exports": {
     "./tracing": "./tracing.js",
     "./logger": "./logger.js",
-    "./testing": "./testing.js"
+    "./testing": "./testing.js",
+    "./trace-record": "./trace-record.js"
   },
   "files": [
     "tracing.js",
     "logger.js",
-    "testing.js"
+    "testing.js",
+    "trace-record.js"
   ],
   "scripts": {
     "test": "node --test"
@@ -20,6 +22,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^9.4.0",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/context-async-hooks": "2.12.0",
     "@opentelemetry/core": "2.12.0",

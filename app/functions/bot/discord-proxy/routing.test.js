@@ -11,6 +11,7 @@ const base = {
   application_id: "app-1",
   interaction_id: "1300000000000000000",
   interaction_token: "token-1",
+  request_id: "1300000000000000000",
   correlation_id: "corr-1"
 };
 
@@ -43,6 +44,7 @@ describe("routeCommand", () => {
     assert.deepEqual(event, {
       type: SNAPSHOT_REQUESTED,
       snapshot_id: "1300000000000000000",
+      request_id: "1300000000000000000",
       requested_at: "2026-11-12T10:00:00.000Z",
       requested_by: "111",
       application_id: "app-1",

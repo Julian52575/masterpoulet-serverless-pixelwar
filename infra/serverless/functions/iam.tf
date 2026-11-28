@@ -52,6 +52,19 @@ resource "google_project_iam_member" "function_base" {
   member   = local.sa[each.value.fn]
 }
 
+# Every function completes trace records, in the traces database only.
+resource "google_project_iam_member" "trace_writer" {
+  for_each = local.function_specs
+  project  = var.project_id
+  role     = "roles/datastore.user"
+  member   = local.sa[each.key]
+
+  condition {
+    title      = "traces-database-only"
+    expression = "resource.name == \"projects/${var.project_id}/databases/${google_firestore_database.traces.name}\""
+  }
+}
+
 resource "google_pubsub_topic_iam_member" "publisher" {
   for_each = local.topic_publishers
   topic    = google_pubsub_topic.main[each.value.topic].name

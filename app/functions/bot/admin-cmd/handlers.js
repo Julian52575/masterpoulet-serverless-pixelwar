@@ -16,32 +16,36 @@ const cleared = (deleted) => `🧹 The canvas was cleared (${plural(deleted, "pi
 
 function createHandlers({ state, limits, cleaner, discord, now = () => Date.now() }) {
   const reply = createReplier({ discord });
+  const refuse = async (event, content) => {
+    await reply(event, content);
+    return { reason: "invalid_request" };
+  };
 
   return {
     "admin.pause": async (event) => {
       await state.setPaused(true, event.user_id);
-      await reply(event, PAUSED);
+      return reply(event, PAUSED);
     },
 
     "admin.resume": async (event) => {
       await state.setPaused(false, event.user_id);
-      await reply(event, RESUMED);
+      return reply(event, RESUMED);
     },
 
     "admin.clear": async (event) => {
       const clearedAt = snowflakeTime(event.interaction_id) ?? new Date(now());
       await state.setCleared(clearedAt, event.user_id);
       const deleted = await cleaner.clearBefore(clearedAt);
-      await reply(event, cleared(deleted));
+      return reply(event, cleared(deleted));
     },
 
     "admin.ratelimit": async (event) => {
       const { user, limit } = event.payload ?? {};
-      if (typeof user !== "string" || !SNOWFLAKE.test(user)) return reply(event, INVALID_USER);
-      if (!isValidLimit(limit)) return reply(event, INVALID_LIMIT);
+      if (typeof user !== "string" || !SNOWFLAKE.test(user)) return refuse(event, INVALID_USER);
+      if (!isValidLimit(limit)) return refuse(event, INVALID_LIMIT);
 
       await limits.setLimit(user, limit, event.user_id);
-      await reply(event, limitSet(user, limit));
+      return reply(event, limitSet(user, limit));
     }
   };
 }

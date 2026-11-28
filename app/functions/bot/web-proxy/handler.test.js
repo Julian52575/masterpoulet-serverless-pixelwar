@@ -7,9 +7,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const NOW = new Date("2026-11-13T09:00:00.000Z");
 const ALICE = { user_id: "123456789012345678", username: "Alice", cached: false };
 
-function setup({ user = ALICE, authError, check = { status: "ok", accepted: 1, limit: 20, remaining: 19, resetInMs: 30000 }, publishError } = {}) {
+function setup({ requestId, user = ALICE, authError, check = { status: "ok", accepted: 1, limit: 20, remaining: 19, resetInMs: 30000 }, publishError } = {}) {
   const published = [];
   const checks = [];
+  const traces = [];
   const handle = createHandler({
     authenticate: async (header) => {
       if (authError) throw authError;
@@ -22,9 +23,11 @@ function setup({ user = ALICE, authError, check = { status: "ok", accepted: 1, l
       published.push(event);
       return "msg-1";
     },
-    now: () => NOW
+    recordTrace: async (requestId, fragment) => { traces.push({ requestId, ...fragment }); },
+    now: () => NOW,
+    newRequestId: requestId ? () => requestId : undefined
   });
-  return { handle, published, checks };
+  return { handle, published, checks, traces };
 }
 
 const request = (path, body, extra = {}) => ({
@@ -203,5 +206,68 @@ describe("web proxy handler", () => {
     const { result: a } = await quiet(() => handle(request("/pixels", { x: 1, y: 1, color: "red" })));
     const { result: b } = await quiet(() => handle(request("/pixels", { x: 1, y: 1, color: "red" })));
     assert.notEqual(a.headers["x-correlation-id"], b.headers["x-correlation-id"]);
+  });
+});
+
+describe("web proxy trace record", () => {
+  test("an accepted draw records the request, the 202 and the event, and leaves the outcome to draw-pixel", async () => {
+    const { handle, published, traces } = setup({ requestId: "req-1" });
+    const { result } = await quiet(() => handle(request("/pixels", { x: 1, y: 2, color: "red" })));
+
+    assert.equal(result.headers["x-request-id"], "req-1");
+    assert.equal(published[0].request_id, "req-1");
+    assert.deepEqual(traces, [{
+      requestId: "req-1",
+      source: "web",
+      correlationId: result.headers["x-correlation-id"],
+      request: { received_at: NOW, user_id: ALICE.user_id, username: "Alice", route: "pixel" },
+      response: { status: 202 },
+      event: { id: "msg-1", type: "web.draw", topic: "draw-pixel" },
+      outcome: undefined
+    }]);
+  });
+
+  const refusals = [
+    ["a missing token", { authError: new UnauthorizedError("no token") }, { x: 1, y: 1, color: "red" }, 401, "unauthorized", null],
+    ["Discord being down", { authError: new DiscordUnavailableError("down") }, { x: 1, y: 1, color: "red" }, 503, "discord_error", null],
+    ["an invalid pixel", {}, { x: -1, y: 1, color: "red" }, 400, "invalid_request", ALICE.user_id],
+    ["a paused canvas", { check: { status: "paused" } }, { x: 1, y: 1, color: "red" }, 423, "paused", ALICE.user_id],
+    ["the rate limit", { check: { status: "rate_limited", limit: 20, retryAfterSeconds: 5, resetInMs: 5000 } }, { x: 1, y: 1, color: "red" }, 429, "rate_limited", ALICE.user_id],
+    ["a failed publish", { publishError: new Error("pubsub down") }, { x: 1, y: 1, color: "red" }, 500, "internal_error", ALICE.user_id]
+  ];
+  for (const [name, options, body, status, reason, userId] of refusals) {
+    test(`ends the record at the proxy on ${name} (${status} ${reason})`, async () => {
+      const { handle, traces } = setup({ requestId: "req-1", ...options });
+      const { result } = await quiet(() => handle(request("/pixels", body)));
+
+      assert.equal(result.statusCode, status);
+      assert.equal(result.headers["x-request-id"], "req-1");
+      assert.equal(traces.length, 1);
+      assert.equal(traces[0].request.user_id, userId);
+      assert.deepEqual(traces[0].response, { status });
+      assert.deepEqual(traces[0].outcome, { ok: false, reason });
+      assert.equal(traces[0].event, undefined);
+    });
+  }
+
+  test("records an internal error and still fails when something unexpected throws", async () => {
+    const { handle, traces } = setup({ requestId: "req-1", authError: new TypeError("bug") });
+    await assert.rejects(quiet(() => handle(request("/pixels", { x: 1, y: 1, color: "red" }))), TypeError);
+    assert.deepEqual(traces[0].outcome, { ok: false, reason: "internal_error" });
+    assert.deepEqual(traces[0].response, { status: 500 });
+  });
+
+  test("records nothing for a preflight, an unknown path or a wrong method", async () => {
+    const { handle, traces } = setup({ requestId: "req-1" });
+    await quiet(() => handle({ method: "OPTIONS", path: "/pixels" }));
+    await quiet(() => handle(request("/nowhere", {})));
+    await quiet(() => handle({ method: "GET", path: "/pixels" }));
+    assert.equal(traces.length, 0);
+  });
+
+  test("lets the website read the request id across origins", async () => {
+    const { handle } = setup({ requestId: "req-1" });
+    const { result } = await quiet(() => handle(request("/pixels", { x: 1, y: 1, color: "red" })));
+    assert.match(result.headers["access-control-expose-headers"], /x-request-id/);
   });
 });

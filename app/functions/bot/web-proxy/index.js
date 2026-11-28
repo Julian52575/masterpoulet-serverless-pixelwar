@@ -11,6 +11,7 @@ const { createQuota } = require("./quota");
 const { createPublisher } = require("./publisher");
 const { checkConfig, readBypassDiscord } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const problems = checkConfig();
 if (problems.length > 0) {
@@ -31,7 +32,8 @@ const authenticate = async (header) =>
 const handle = createHandler({
   authenticate,
   quota: createQuota({ db: new Firestore() }),
-  publish: createPublisher()
+  publish: createPublisher(),
+  recordTrace: createTraceRecorder({ service: "web-proxy" })
 });
 
 const INTERNAL_ERROR = { statusCode: 500, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: "internal error" }) };

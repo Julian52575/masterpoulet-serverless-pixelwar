@@ -11,6 +11,7 @@ const { createCanvasReader } = require("./state");
 const { createSnapshotStore } = require("./storage");
 const { loadConfig } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const config = loadConfig();
 if (config.problems.length > 0) {
@@ -21,6 +22,7 @@ if (config.problems.length > 0) {
 const storage = new Storage(config.storageEndpoint ? { apiEndpoint: config.storageEndpoint } : {});
 
 const handle = createWorker({
+  recordTrace: createTraceRecorder({ service: "snapshot-worker" }),
   takeSnapshot: createSnapshotTaker({
     canvas: createCanvasReader({ db: new Firestore() }),
     store: createSnapshotStore({ bucket: storage.bucket(config.bucket) })

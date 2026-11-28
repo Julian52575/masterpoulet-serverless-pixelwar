@@ -40,6 +40,21 @@ Every function sends OpenTelemetry spans to Cloud Trace (`@pixelwar/shared/traci
 
 Spans are sent before the function answers, because Cloud Functions slow the CPU down once the answer is sent. Settings and IAM: see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md).
 
+### Trace records
+
+Spans are sampled and kept 30 days, and anyone with trace viewer rights reads them. Each request therefore also gets a **trace record**: one document, `traces/{request_id}` in the separate `traces` database, completed by every service it goes through (`@pixelwar/shared/trace-record`). Each service merges only its own part, so nothing written before it is lost:
+
+| Part | Written by | Content |
+|---|---|---|
+| `request_id`, `source`, `trace_id`, `correlation_id` | everyone | `source` is `web`, `discord` or `scheduler`; `trace_id` opens the trace in Trace Explorer |
+| `request` | web-proxy, discord-proxy, web-auth (callback), snapshot-worker (scheduled runs) | `received_at`, `user_id` (`null` when unauthenticated, `scheduler` for the scheduled snapshot), `username`, `route` or `command` |
+| `response` | the proxies, web-auth | the HTTP `status` sent back, `sent_at` |
+| `events.<message id>` | the proxies | the published event: `id`, `type`, `topic`, `time` (CloudEvents names) |
+| `outcome` | whoever ends the request: the proxy when it refuses, else the worker (snapshot-notifier for `/snapshot`) | `ok`, and when not ok a `reason`: `invalid_request`, `unauthorized`, `paused`, `rate_limited`, `discord_error` or `internal_error` |
+| `expires_at` | | Firestore TTL: 24 h after a success, 7 days after a failure or while the outcome is missing |
+
+The `request_id` is the Discord interaction id, a UUID made by web-proxy or web-auth (sent back in `x-request-id`), or `scheduled-<message id>`. Every write also logs a `trace record` line (`ok`, `reason`, `source`, `user_id`), so Cloud Monitoring can count failures, for example logins with `user_id: null`. A failed write is logged and never fails the request. Only the functions' service accounts can reach the database (see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md)); the rules deny every client.
+
 ## Commands
 
 | Command | Who | Result |

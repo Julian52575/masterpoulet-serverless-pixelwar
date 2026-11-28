@@ -52,7 +52,9 @@ Logging out is just forgetting the token. On a `401` from a draw, the token expi
 Headers:
 - `Authorization: Bearer <token>` (required)
 - `Content-Type: application/json`
-- `X-Correlation-Id: <id>` (optional, 8 to 64 letters, digits, `-` or `_`; the server makes one otherwise and always sends it back in `x-correlation-id`). Show it in an error message so a user can report it: it finds every log of that draw.
+- `X-Correlation-Id: <id>` (optional, 8 to 64 letters, digits, `-` or `_`; the server makes one otherwise and always sends it back in `x-correlation-id`).
+
+Every answer to a draw also carries an `x-request-id` header (readable across origins): the id the server gave this request. Show it in an error message so a user can report it: an admin finds the request's trace record, and through it its trace and logs.
 
 `x` and `y` are whole numbers from 0 to 9999. `color` is a palette name or a hex code `#rrggbb`. The body must be under 1 KB. There is one pixel per request: a brush is the website sending one request per pixel of its shape. **The author always comes from the token**: an `author` field in the body is ignored.
 
@@ -121,7 +123,7 @@ One message per request on `draw-pixel`, its pixel as a 1×1 rectangle:
 }
 ```
 
-Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one trace from the gateway to Firestore). `x1` and `y1` are exclusive. `request_id` is always created by the server: `draw-pixel` uses it (`processed/<request_id>_<chunk>`) so a redelivered message never draws or counts twice.
+Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one trace from the gateway to Firestore). `x1` and `y1` are exclusive. `request_id` is always created by the server when the request arrives (the `x-request-id` the website receives, and the id of its trace record): `draw-pixel` uses it (`processed/<request_id>_<chunk>`) so a redelivered message never draws or counts twice.
 
 `draw-pixel` then checks the pause and the shared quota, draws at most what the quota allows (row by row), writes in transactions of at most 400 pixels, skips pixels older than what is stored or older than `cleared_at`, and never calls Discord for a web draw.
 

@@ -876,8 +876,14 @@ button:hover {
     bottom: calc(var(--tools-h) + var(--gap));
   }
 
-  /* Clear of the minimap on the right. */
+  /* Just who drew and in what color: names and details would crowd the small screen. */
   .bubble {
-    max-width: calc(100vw - 192px - 3 * var(--gap));
+    padding: 4px 8px 4px 4px;
+  }
+
+  .bubble-author,
+  .bubble-pos,
+  .bubble-time {
+    display: none;
   }
 }

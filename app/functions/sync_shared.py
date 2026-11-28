@@ -2,9 +2,10 @@
 """Refresh the copy of @pixelwar/shared installed in each function, after changing app/functions/shared.
 
 Functions install the package as a copy (install-links=true). `npm install` keeps that copy as long as
-the version number is unchanged, so an edit to shared/ never reaches the functions on its own. This
-removes each function's copy and runs `npm install`, which copies the package again and updates the
-function's package-lock.json when the package's dependencies changed.
+the version number is unchanged, and trusts the dependency list the lockfile recorded for it, so an
+edit to shared/ never reaches the functions on its own. This removes each function's copy and its
+lockfile entry, then runs `npm install`, which copies the package again and installs and locks any
+dependency it gained.
 
 Usage:
   python3 sync_shared.py                  # every function under bot/
@@ -27,13 +28,22 @@ def uses_shared(folder):
     return manifest.is_file() and PACKAGE in json.loads(manifest.read_text(encoding="utf-8")).get("dependencies", {})
 
 
+def forget_locked_copy(lockfile):
+    if not lockfile.is_file():
+        return
+    lock = json.loads(lockfile.read_text(encoding="utf-8"))
+    if lock.get("packages", {}).pop(f"node_modules/{PACKAGE}", None) is not None:
+        lockfile.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+
+
 def sync(folder, dry_run):
     copy = folder / "node_modules" / PACKAGE
     npm = shutil.which("npm") or "npm"
-    print(f"{folder.name}: remove {copy.relative_to(folder)}, npm install", flush=True)
+    print(f"{folder.name}: remove {copy.relative_to(folder)} and its lockfile entry, npm install", flush=True)
     if dry_run:
         return
     shutil.rmtree(copy, ignore_errors=True)
+    forget_locked_copy(folder / "package-lock.json")
     subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=folder, check=True)
 
 

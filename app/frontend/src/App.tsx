@@ -690,7 +690,7 @@ export default function App({
       setError('Could not reach backend')
       return
     }
-    if (drawn < cells.length) setError(`${DRAW_ERRORS[429]} (${drawn}/${cells.length} pixels drawn: Buffer mode queues the rest)`)
+    if (drawn < cells.length) setError(`${DRAW_ERRORS[429]} (${drawn}/${cells.length} pixels drawn)`)
   }
 
   // Sends the buffer one pixel at a time, waiting out rate limits, pauses and failures.

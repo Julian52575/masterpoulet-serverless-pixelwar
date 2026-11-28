@@ -13,7 +13,6 @@ locals {
     "/api/auth/login"    = { method = "get", fn = "web-auth" }
     "/api/auth/callback" = { method = "get", fn = "web-auth" }
     "/api/pixels"        = { method = "post", fn = "web-proxy" }
-    "/api/brush"         = { method = "post", fn = "web-proxy" }
   }
 
   openapi = yamlencode({

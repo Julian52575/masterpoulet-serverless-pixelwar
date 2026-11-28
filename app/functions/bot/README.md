@@ -98,7 +98,7 @@ The gateway must forward the request body **unchanged** and the `x-signature-ed2
 | | |
 |---|---|
 | Trigger | Pub/Sub push from `draw-pixel`, `POST /` |
-| Handles | `draw` (Discord `/draw`) and `web.draw` (website pixel and brush); any other type answers `400` and goes to the dead-letter topic |
+| Handles | `draw` (Discord `/draw`) and `web.draw` (website pixels); any other type answers `400` and goes to the dead-letter topic |
 | Publishes to | nothing: the website sees new pixels through its Firestore listeners |
 | Env | none |
 | Needs | `roles/datastore.user` |
@@ -138,22 +138,22 @@ Some of its files are shared with other services (see *Development*).
 
 | | |
 |---|---|
-| Trigger | `POST /pixels` and `POST /brush` (with or without an `/api` prefix), from the website through the API Gateway |
+| Trigger | `POST /pixels` (with or without an `/api` prefix), from the website through the API Gateway |
 | Auth | `Authorization: Bearer <Discord access token>` (OAuth2, scope `identify`; read from `X-Forwarded-Authorization` first, where the API Gateway moves it), checked with `GET https://discord.com/api/v10/users/@me`; the answer is cached 5 minutes per token, keyed by a SHA-256 hash of the token |
 | Reads | `state/canvas` (pause), `limits/{user_id}` and `ratelimit/{user_id}_{minute}` (quota), never writes |
 | Publishes to | `draw-pixel` (`web.draw`, attributes `type`, `source`, `correlation_id`) |
 | Env | `DRAW_TOPIC` (required) |
 | Needs | `roles/datastore.viewer`, `roles/pubsub.publisher` on `draw-pixel`; outbound HTTPS to `discord.com` |
 
-Bodies: `{ x, y, color }` for `/pixels`, `{ x, y, color, size }` for `/brush` (a square of `size` 1 to 16 around the point, clipped to the grid). `color` is a palette name or a hex code. The author always comes from the token: an `author` field in the body is ignored.
+Body: `{ x, y, color }`, one pixel per request (the website draws a brush as one request per pixel). `color` is a palette name or a hex code. The author always comes from the token: an `author` field in the body is ignored.
 
 | Status | When |
 |---|---|
-| `202 { accepted }` | queued; `accepted` is the number of pixels that fit in the remaining quota |
-| `400 { error }` | invalid JSON, coordinates, color or size, or a body over 1 KB |
+| `202 { accepted, limit, remaining, reset_in_ms }` | queued; `remaining` pixels are left this minute, which ends in `reset_in_ms` |
+| `400 { error }` | invalid JSON, coordinates or color, or a body over 1 KB |
 | `401` | missing token, or a token Discord refuses |
 | `423` | drawing is paused |
-| `429 { limit, retry_after }` | quota used up this minute (also a `Retry-After` header) |
+| `429 { limit, retry_after, reset_in_ms }` | quota used up this minute (also a `Retry-After` header) |
 | `503` | Discord could not be reached to check the token |
 
 Every answer carries an `x-correlation-id` header, which is also the `correlation_id` of the published event. The website may send its own in an `X-Correlation-Id` request header (8 to 64 letters, digits, `-` or `_`; anything else is replaced). The event's `request_id`, which `draw-pixel` uses to drop duplicates, is always a new UUID created by the proxy, never the browser's id. The pause and quota checks are a fast answer for the user: `draw-pixel` checks them again in its transaction and stays the authority. The gateway answers CORS preflights and the proxy adds CORS headers (`access-control-allow-origin: *`), so the website can be served from another origin (Firebase Hosting).

@@ -85,7 +85,9 @@ body {
   touch-action: pan-y;
 }
 
+/* Above the toasts, which come later in the page and would otherwise cover it on narrow screens. */
 .discord {
+  z-index: 1;
   left: 0;
   width: var(--discord-w);
   border-right: 1px solid var(--panel-border);

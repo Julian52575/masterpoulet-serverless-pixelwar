@@ -21,6 +21,8 @@ let colors: string[]
 let strokes: number
 let fetchMock: ReturnType<typeof vi.fn>
 let replies: Record<string, { status?: number; headers?: Record<string, string>; body?: unknown }>
+// RGBA pixels an uploaded image reads back as, row by row; unset, every pixel is opaque black.
+let imagePixels: number[][] | null
 
 vi.mock('firebase/firestore', () => {
   return {
@@ -96,6 +98,7 @@ beforeEach(() => {
   colors = []
   strokes = 0
   replies = {}
+  imagePixels = null
   sessionStorage.clear()
   localStorage.clear()
   window.location.hash = ''
@@ -117,11 +120,15 @@ beforeEach(() => {
     set fillStyle(c: string) {
       colors.push(c)
     },
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({
+      data: Uint8ClampedArray.from((imagePixels ?? Array.from({ length: w * h }, () => [0, 0, 0, 255])).flat()),
+    }),
   })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   delete (HTMLCanvasElement.prototype as { clientWidth?: number }).clientWidth
   delete (HTMLCanvasElement.prototype as { clientHeight?: number }).clientHeight
 })
@@ -145,6 +152,28 @@ async function setup(drawGapMs = 0) {
   }
   return { canvas, click, ...utils }
 }
+
+// jsdom does not decode images: each one loads as natural.width × natural.height.
+function stubImages(natural: { width: number; height: number }) {
+  vi.stubGlobal(
+    'Image',
+    class {
+      onload = () => {}
+      naturalWidth = natural.width
+      naturalHeight = natural.height
+      src = ''
+      constructor() {
+        queueMicrotask(() => this.onload())
+      }
+    },
+  )
+  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:image', revokeObjectURL: () => {} })
+}
+
+const upload = (name: string, type: string, body = '') =>
+  fireEvent.change(screen.getByLabelText('Image file'), { target: { files: [new File([body], name, { type })] } })
+
+const sentPixels = () => calls('/api/pixels').map(([, o]) => JSON.parse(o.body))
 
 describe('App', () => {
   it('renders login link when logged out, and requires login to draw', async () => {
@@ -274,7 +303,87 @@ describe('App', () => {
     fireEvent.pointerMove(canvas, { clientX: 25, clientY: 20, pointerId: 1 })
     fireEvent.pointerUp(canvas, { clientX: 25, clientY: 20, pointerId: 1 })
     await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
-    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual([{ x: 2, y: 2, color: '#e50000' }])
+    expect(sentPixels()).toEqual([{ x: 2, y: 2, color: '#e50000' }])
+  })
+
+  it('draws an uploaded PNG one pixel per cell in its own colors, skipping transparent pixels', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    stubImages({ width: 2, height: 2 })
+    imagePixels = [[255, 0, 0, 255], [9, 9, 9, 0], [0, 255, 0, 255], [0, 0, 255, 255]]
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Shape image' }))
+    expect(screen.getByRole('button', { name: 'Shape image' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Shape square' })).toHaveAttribute('aria-pressed', 'false')
+
+    click()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pick an image to draw first')
+
+    upload('art.png', 'image/png')
+    expect(await screen.findByText('art.png')).toBeInTheDocument()
+    // A PNG keeps its own size: no brush size, no outline.
+    expect(screen.queryByLabelText('Brush')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Outline' })).toBeNull()
+
+    colors = []
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(3))
+    expect(sentPixels()).toEqual([
+      { x: 2, y: 2, color: '#ff0000' },
+      { x: 2, y: 3, color: '#00ff00' },
+      { x: 3, y: 3, color: '#0000ff' },
+    ])
+
+    // Picking a shape again leaves the image tool.
+    fireEvent.click(screen.getByRole('button', { name: 'Shape circle' }))
+    expect(screen.queryByLabelText('Image file')).toBeNull()
+    expect(screen.getByLabelText('Brush')).toBeInTheDocument()
+  })
+
+  it('ignores the image pixels that fall off the grid', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    stubImages({ width: 3, height: 3 })
+    const { canvas } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Shape image' }))
+    upload('dot.jpg', 'image/jpeg')
+    await screen.findByText('dot.jpg')
+    fireEvent.pointerDown(canvas, { clientX: 4, clientY: 4, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 4, clientY: 4, pointerId: 1 })
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(4))
+    expect(sentPixels().map(({ x, y }) => [x, y])).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]])
+  })
+
+  it('refuses unsupported and oversized images', async () => {
+    stubImages({ width: 10001, height: 5 })
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Shape image' }))
+    upload('anim.gif', 'image/gif')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only PNG, JPG and SVG images are supported')
+    upload('huge.png', 'image/png')
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('limited to 10000×10000 pixels (this one is 10001×5)'))
+  })
+
+  it('scales an SVG with the brush size and buffers its colored pixels', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 20, remaining: 19, reset_in_ms: 30000 } }
+    stubImages({ width: 0, height: 0 })
+    const { click, canvas } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Shape image' }))
+    upload('logo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"/>')
+    await screen.findByText('logo.svg')
+    imagePixels = [[1, 2, 3, 255], [4, 5, 6, 255], [7, 8, 9, 255], [10, 11, 12, 255]]
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    // The preview shows the SVG once it is redrawn at the new size.
+    fireEvent.pointerMove(canvas, { clientX: 20, clientY: 20 })
+    await waitFor(() => expect(colors).toContain('#0a0b0c'))
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(4))
+    expect(sentPixels()).toEqual([
+      { x: 2, y: 2, color: '#010203' },
+      { x: 3, y: 2, color: '#040506' },
+      { x: 2, y: 3, color: '#070809' },
+      { x: 3, y: 3, color: '#0a0b0c' },
+    ])
   })
 
   it.each([

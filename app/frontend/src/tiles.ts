@@ -206,18 +206,20 @@ export function drawGridLines(
 }
 
 // Translucent cells over the canvas, e.g. the brush preview under the cursor.
-export function fillCells(ctx: CanvasRenderingContext2D, view: View, cells: [number, number][], color: string, alpha: number) {
+// `color` is either one color for all cells or one per cell.
+export function fillCells(ctx: CanvasRenderingContext2D, view: View, cells: [number, number][], color: string | string[], alpha: number) {
   const s = view.scale
   ctx.save()
   ctx.globalAlpha = alpha
-  ctx.fillStyle = color
+  if (typeof color === 'string') ctx.fillStyle = color
   // Big brushes reach far off screen; skipping those cells keeps each frame cheap.
   const { width, height } = ctx.canvas ?? { width: Infinity, height: Infinity }
-  for (const [x, y] of cells) {
+  cells.forEach(([x, y], i) => {
     const px = (x - view.x) * s
     const py = (y - view.y) * s
-    if (px + s < 0 || py + s < 0 || px > width || py > height) continue
+    if (px + s < 0 || py + s < 0 || px > width || py > height) return
+    if (typeof color !== 'string') ctx.fillStyle = color[i]
     ctx.fillRect(px, py, s, s)
-  }
+  })
   ctx.restore()
 }

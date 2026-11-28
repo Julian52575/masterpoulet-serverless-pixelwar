@@ -346,6 +346,17 @@ body {
   background: none;
 }
 
+/* Long file names would widen the panel. */
+.image-field {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-field input[type='file'] {
+  font-size: 0.75rem;
+}
+
 .check {
   display: flex;
   align-items: center;

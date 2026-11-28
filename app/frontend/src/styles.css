@@ -855,10 +855,13 @@ button:hover {
     margin-top: 0;
   }
 
-  /* Below the stats button in the top left corner. */
+  /* Top right, on the row of the stats button: the width cap keeps them clear of it. */
   .toasts {
-    top: calc(var(--gap) + 52px);
-    max-width: calc(100vw - 2 * var(--gap));
+    left: auto;
+    right: var(--gap);
+    transform: none;
+    justify-content: flex-end;
+    max-width: calc(100vw - 200px);
   }
 
   .corner {

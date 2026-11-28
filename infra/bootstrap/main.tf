@@ -30,6 +30,7 @@ locals {
     "roles/iam.serviceAccountAdmin",
     "roles/iam.serviceAccountUser",
     "roles/resourcemanager.projectIamAdmin",
+    "roles/logging.configWriter", # trace record bucket, sink, exclusion and metric (serverless/functions/logging.tf)
   ]
 }
 

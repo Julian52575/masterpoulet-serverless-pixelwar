@@ -112,7 +112,6 @@ resource "google_cloudfunctions2_function" "fn" {
     environment_variables = merge(each.value.env, {
       GOOGLE_CLOUD_PROJECT = var.project_id
       TRACE_SAMPLE_RATIO   = tostring(var.trace_sample_ratio)
-      TRACES_DATABASE      = google_firestore_database.traces.name
     })
 
     dynamic "secret_environment_variables" {

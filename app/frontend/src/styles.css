@@ -198,8 +198,17 @@ body {
 
 .stats.limited {
   border-color: var(--limit);
-  /* A ring outside the border thickens the outline without resizing the button. */
-  box-shadow: 0 0 0 2px var(--limit);
+  /* A ring outside the border thickens the outline without resizing the button; --beat (0 to 1,
+     set by StatsButton) swells it and fades its glow on each heartbeat. */
+  box-shadow:
+    0 0 0 calc(2px + var(--beat, 0) * 3px) var(--limit),
+    0 0 calc(var(--beat, 0) * 14px) calc(var(--beat, 0) * 4px) rgba(255, 26, 26, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats.limited {
+    box-shadow: 0 0 0 2px var(--limit);
+  }
 }
 
 .stats-text {

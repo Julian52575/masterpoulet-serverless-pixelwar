@@ -81,6 +81,13 @@ describe('drawGridLines', () => {
     expect(lines).toHaveLength(7)
   })
 
+  it('strokes tile-sized steps plus the grid\'s far edge', () => {
+    const { c, lines } = ctx()
+    // 0..100 wide at step 32: verticals at 0, 32, 64, 96, 100; horizontals at 0, 100.
+    drawGridLines(c, { x: 0, y: 0, scale: 1 }, 200, 200, 100, { stepX: 32, stepY: 256, lineWidth: 2, minScale: 0 })
+    expect(lines).toEqual([0, 32, 64, 96, 100, 100, 100])
+  })
+
   it('skips low zoom and a grid that is off screen', () => {
     const { c, lines } = ctx()
     drawGridLines(c, { x: 0, y: 0, scale: 2 }, 30, 20, 100)

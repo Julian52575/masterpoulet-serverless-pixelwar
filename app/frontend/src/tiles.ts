@@ -1,4 +1,4 @@
-export type Pixel = { x: number; y: number; color: string; author: string; updatedAt?: string }
+export type Pixel = { x: number; y: number; color: string; author: string; authorId?: string; updatedAt?: string }
 export type View = { x: number; y: number; scale: number }
 
 type Tile = {
@@ -156,30 +156,61 @@ export class TileCache {
 // Below this zoom the lines would cover more of the screen than the pixels do.
 export const GRID_MIN_SCALE = 4
 
-// Black lines between pixels, like table cells; only the on-screen part of the grid is stroked.
-export function drawGridLines(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, gridSize: number) {
+export type GridLines = { stepX?: number; stepY?: number; lineWidth?: number; minScale?: number }
+
+// Black lines every `step` pixels (1 = between pixels, like table cells); only the on-screen part is stroked.
+export function drawGridLines(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  width: number,
+  height: number,
+  gridSize: number,
+  { stepX = 1, stepY = 1, lineWidth = 1, minScale = GRID_MIN_SCALE }: GridLines = {},
+) {
   const s = view.scale
-  if (s < GRID_MIN_SCALE) return
-  const x0 = Math.max(0, Math.floor(view.x))
-  const y0 = Math.max(0, Math.floor(view.y))
-  const x1 = Math.min(gridSize, Math.ceil(view.x + width / s))
-  const y1 = Math.min(gridSize, Math.ceil(view.y + height / s))
-  if (x0 >= x1 || y0 >= y1) return
-  // Half-pixel offsets keep 1px lines crisp instead of blurred over two device pixels.
-  const sx = (x: number) => Math.round((x - view.x) * s) + 0.5
-  const sy = (y: number) => Math.round((y - view.y) * s) + 0.5
+  if (s < minScale) return
+  const vx0 = Math.max(0, view.x)
+  const vy0 = Math.max(0, view.y)
+  const vx1 = Math.min(gridSize, view.x + width / s)
+  const vy1 = Math.min(gridSize, view.y + height / s)
+  if (vx0 >= vx1 || vy0 >= vy1) return
+  // Lines span the visible grid; their positions snap to the step, plus the grid's far edge.
+  const y0 = Math.floor(vy0)
+  const y1 = Math.ceil(vy1)
+  const x0 = Math.floor(vx0)
+  const x1 = Math.ceil(vx1)
+  const lines = (lo: number, hi: number, step: number) => {
+    const out: number[] = []
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v)
+    if (hi === gridSize && out[out.length - 1] !== gridSize) out.push(gridSize)
+    return out
+  }
+  // Odd widths need a half-pixel offset to stay crisp instead of blurred over two device pixels.
+  const off = lineWidth % 2 ? 0.5 : 0
+  const sx = (x: number) => Math.round((x - view.x) * s) + off
+  const sy = (y: number) => Math.round((y - view.y) * s) + off
   ctx.save()
   ctx.strokeStyle = '#000000'
-  ctx.lineWidth = 1
+  ctx.lineWidth = lineWidth
   ctx.beginPath()
-  for (let x = x0; x <= x1; x++) {
+  for (const x of lines(vx0, x1, stepX)) {
     ctx.moveTo(sx(x), sy(y0))
     ctx.lineTo(sx(x), sy(y1))
   }
-  for (let y = y0; y <= y1; y++) {
+  for (const y of lines(vy0, y1, stepY)) {
     ctx.moveTo(sx(x0), sy(y))
     ctx.lineTo(sx(x1), sy(y))
   }
   ctx.stroke()
+  ctx.restore()
+}
+
+// Translucent cells over the canvas, e.g. the brush preview under the cursor.
+export function fillCells(ctx: CanvasRenderingContext2D, view: View, cells: [number, number][], color: string, alpha: number) {
+  const s = view.scale
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  for (const [x, y] of cells) ctx.fillRect((x - view.x) * s, (y - view.y) * s, s, s)
   ctx.restore()
 }

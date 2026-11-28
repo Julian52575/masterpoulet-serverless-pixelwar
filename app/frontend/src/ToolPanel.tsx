@@ -1,7 +1,13 @@
 import type { Pixel } from './tiles'
+import { SHAPES, type Brush, type Shape } from './shapes'
 
 export type Mode = 'draw' | 'select'
 export type Info = { x: number; y: number; pixel?: Pixel }
+export type Grids = { pixels: boolean; strips: boolean; tiles: boolean }
+
+const SHAPE_ICONS: Record<Shape, string> = { square: '■', rectangle: '▬', circle: '●', star: '★', crescent: '☾' }
+
+const GRID_LABELS: Record<keyof Grids, string> = { pixels: 'Pixels', strips: 'Strips', tiles: 'Tiles' }
 
 const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -16,22 +22,27 @@ export function ToolPanel({
   onBrush,
   info,
   onCloseInfo,
-  grid,
-  onGrid,
+  grids,
+  onGrids,
+  buffered,
+  onBuffered,
 }: {
   mode: Mode
   onMode: (mode: Mode) => void
   palette: Record<string, string>
   color: string
   onColor: (color: string) => void
-  brush: number
+  brush: Brush
   maxBrush: number
-  onBrush: (size: number) => void
+  onBrush: (brush: Brush) => void
   info: Info | null
   onCloseInfo: () => void
-  grid: boolean
-  onGrid: (on: boolean) => void
+  grids: Grids
+  onGrids: (grids: Grids) => void
+  buffered: boolean
+  onBuffered: (on: boolean) => void
 }) {
+  const clamp = (value: string) => Math.min(maxBrush, Math.max(1, Math.floor(Number(value)) || 1))
   return (
     <aside className="panel tools" aria-label="Tools">
       <fieldset className="modes">
@@ -64,15 +75,51 @@ export function ToolPanel({
             Custom
             <input aria-label="Custom color" type="color" value={color} onChange={(e) => onColor(e.target.value)} />
           </label>
+          <div className="shapes" role="group" aria-label="Brush shape">
+            {SHAPES.map((sh) => (
+              <button
+                key={sh}
+                type="button"
+                aria-label={`Shape ${sh}`}
+                aria-pressed={brush.shape === sh}
+                title={sh}
+                onClick={() => onBrush({ ...brush, shape: sh })}
+                className="shape"
+              >
+                {SHAPE_ICONS[sh]}
+              </button>
+            ))}
+          </div>
           <label className="field">
-            Brush
+            {brush.shape === 'rectangle' ? 'Width' : 'Brush'}
             <input
+              aria-label="Brush"
               type="number"
               min={1}
               max={maxBrush}
-              value={brush}
-              onChange={(e) => onBrush(Math.min(maxBrush, Math.max(1, Number(e.target.value) || 1)))}
+              value={brush.size}
+              onChange={(e) => onBrush({ ...brush, size: clamp(e.target.value) })}
             />
+          </label>
+          {brush.shape === 'rectangle' && (
+            <label className="field">
+              Height
+              <input
+                type="number"
+                min={1}
+                max={maxBrush}
+                value={brush.height}
+                onChange={(e) => onBrush({ ...brush, height: clamp(e.target.value) })}
+              />
+            </label>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={brush.outline} onChange={(e) => onBrush({ ...brush, outline: e.target.checked })} />
+            Outline
+          </label>
+          <label className="check" title="Queue draws and send them as the rate limit allows">
+            <input type="checkbox" checked={buffered} onChange={(e) => onBuffered(e.target.checked)} />
+            Buffer
           </label>
         </section>
       ) : (
@@ -102,10 +149,15 @@ export function ToolPanel({
         </section>
       )}
 
-      <label className="check grid-toggle">
-        <input type="checkbox" checked={grid} onChange={(e) => onGrid(e.target.checked)} />
-        Grid
-      </label>
+      <fieldset className="grids">
+        <legend className="dev-title">Grids</legend>
+        {(Object.keys(GRID_LABELS) as (keyof Grids)[]).map((k) => (
+          <label key={k} className="check">
+            <input type="checkbox" checked={grids[k]} onChange={(e) => onGrids({ ...grids, [k]: e.target.checked })} />
+            {GRID_LABELS[k]}
+          </label>
+        ))}
+      </fieldset>
     </aside>
   )
 }

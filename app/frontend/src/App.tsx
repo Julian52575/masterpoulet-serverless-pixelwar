@@ -18,10 +18,16 @@ import {
 } from 'firebase/firestore'
 import { db as defaultDb, firestoreSwitch } from './firebase'
 import { liveStrips, stripKey, STRIPS_PER_TILE } from './strips'
-import { drawGridLines, TileCache, type Pixel, type View } from './tiles'
+import { drawGridLines, fillCells, TileCache, type Pixel, type View } from './tiles'
 import { ExpiredTokenError, fetchProfile, type Profile } from './discord'
-import { Avatar, DiscordPanel } from './DiscordPanel'
-import { ToolPanel, type Info, type Mode } from './ToolPanel'
+import { DiscordPanel } from './DiscordPanel'
+import { StatsButton } from './StatsButton'
+import { cellsToPaint } from './brush'
+import { shapeCells, type Brush, type Cell } from './shapes'
+import { countCells, nextPixel, settle, type Pending, type PixelBody } from './buffer'
+import { clock, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
+import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
+import { MAX_DRAWS, type Draw } from './DrawFeed'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
 
@@ -64,12 +70,21 @@ const PAGE_LIMIT = 10000
 const STRIP_QUERY_LIMIT = 8192
 const STRIP_UNSUB_DELAY_MS = 2000
 const RETRY_DELAY_MS = 5000
+// Strip lines are 32 px apart, matching STRIPS_PER_TILE strips across a tile.
+const STRIP_WIDTH = DEFAULT_CONFIG.tile / STRIPS_PER_TILE
+const ZOOM_KEYS = new Set(['+', '=', '-', '_', '0'])
+const PREVIEW_ALPHA = 0.5
+const BUFFERED_ALPHA = 0.35
+// Lets the server's window roll over before the next try.
+const RESET_SLACK_MS = 50
+const SELECT_HIGHLIGHT = '#808080'
 
 const toPixel = (d: DocumentData): Pixel => ({
   x: d.x,
   y: d.y,
   color: d.color,
   author: d.author_name ?? d.author ?? 'anonymous',
+  authorId: typeof d.author === 'string' ? d.author : undefined,
   updatedAt: d.updated_at?.toDate ? d.updated_at.toDate().toISOString() : d.updated_at,
 })
 
@@ -116,7 +131,9 @@ export default function App({
 
   const [mode, setMode] = useState<Mode>('draw')
   const [color, setColor] = useState(DEFAULT_CONFIG.palette.red)
-  const [brush, setBrush] = useState(1)
+  const [brush, setBrush] = useState<Brush>({ size: 1, shape: 'square', outline: false, height: 1 })
+  // FIXME: Read sessionStorage here, not in the mount effect: the first render looks logged out,
+  // so a logged-in reload flashes the blur and the login view for a frame.
   const [token, setToken] = useState<string | null>(null)
   const [apiBaseInput, setApiBaseInput] = useState(storedApiBase)
   const apiBase = normalizeBase(apiBaseInput)
@@ -124,9 +141,21 @@ export default function App({
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [error, setError] = useState('')
-  const [grid, setGrid] = useState(true)
-  const gridRef = useRef(grid)
+  const [grids, setGrids] = useState<Grids>({ pixels: true, strips: false, tiles: false })
+  const gridsRef = useRef(grids)
+  const previewRef = useRef<{ cells: Cell[]; color: string } | null>(null)
+  const [draws, setDraws] = useState<Draw[]>([])
+  const drawKey = useRef(0)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [quota, setQuota] = useState<Quota | null>(null)
+  const [buffered, setBuffered] = useState(false)
+  // In memory only: a refresh drops what was not sent yet.
+  const [queue, setQueue] = useState<Pending[]>([])
+  const queueRef = useRef(queue)
+  const queueId = useRef(0)
+  const [sending, setSending] = useState(false)
+  const [drainRetryAt, setDrainRetryAt] = useState(0)
+  const [drainWake, setDrainWake] = useState(0)
   const [discordOpen, setDiscordOpen] = useState(true)
 
   const lastClearedAt = useRef<number | null>(null)
@@ -139,8 +168,17 @@ export default function App({
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    cacheRef.current.draw(ctx, viewRef.current, canvas.width, canvas.height)
-    if (gridRef.current) drawGridLines(ctx, viewRef.current, canvas.width, canvas.height, cacheRef.current.gridSize)
+    const v = viewRef.current
+    const { gridSize, tileSize } = cacheRef.current
+    const g = gridsRef.current
+    cacheRef.current.draw(ctx, v, canvas.width, canvas.height)
+    for (const p of queueRef.current) fillCells(ctx, v, p.cells, p.color, BUFFERED_ALPHA)
+    if (previewRef.current) fillCells(ctx, v, previewRef.current.cells, previewRef.current.color, PREVIEW_ALPHA)
+    if (g.pixels) drawGridLines(ctx, v, canvas.width, canvas.height, gridSize)
+    if (g.strips)
+      drawGridLines(ctx, v, canvas.width, canvas.height, gridSize, { stepX: STRIP_WIDTH, stepY: tileSize, lineWidth: 2, minScale: 0 })
+    if (g.tiles)
+      drawGridLines(ctx, v, canvas.width, canvas.height, gridSize, { stepX: tileSize, stepY: tileSize, lineWidth: 4, minScale: 0 })
   }, [])
 
   // Bursts of deltas are coalesced into one repaint per frame.
@@ -172,6 +210,9 @@ export default function App({
   // The panel can only be hidden while logged in, so logging out brings it back.
   useEffect(() => {
     setProfile(null)
+    setQuota(null)
+    // A queue belongs to whoever filled it.
+    setQueue([])
     if (!token) {
       setDiscordOpen(true)
       return
@@ -193,9 +234,47 @@ export default function App({
   }, [token])
 
   useEffect(() => {
-    gridRef.current = grid
+    gridsRef.current = grids
     schedule()
-  }, [grid, schedule])
+  }, [grids, schedule])
+
+  useEffect(() => {
+    queueRef.current = queue
+    schedule()
+  }, [queue, schedule])
+
+  // Shows which pixels a click would touch: the brush shape in its color, or the one inspected pixel.
+  useEffect(() => {
+    previewRef.current = !hover
+      ? null
+      : mode === 'draw'
+        ? { cells: shapeCells(hover.x, hover.y, brush, config.size), color }
+        : { cells: [[hover.x, hover.y]], color: SELECT_HIGHLIGHT }
+    schedule()
+  }, [hover, mode, brush, color, config.size, schedule])
+
+  // Browser zoom would scale the side panels too; only the canvas zooms, through its own wheel handler.
+  // NOTE: This also takes page zoom away from users who need it to read the panels.
+  useEffect(() => {
+    const onWheel = (e: globalThis.WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && ZOOM_KEYS.has(e.key)) e.preventDefault()
+    }
+    const onGesture = (e: Event) => e.preventDefault()
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('keydown', onKey)
+    // Safari reports trackpad pinches as gesture events instead of ctrl+wheel.
+    window.addEventListener('gesturestart', onGesture)
+    window.addEventListener('gesturechange', onGesture)
+    return () => {
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('gesturestart', onGesture)
+      window.removeEventListener('gesturechange', onGesture)
+    }
+  }, [])
 
   // Listen to canvas state (paused, cleared_at)
   useEffect(() => {
@@ -297,12 +376,21 @@ export default function App({
         where('x', '<', s.x1),
         limit(STRIP_QUERY_LIMIT),
       )
+      // The first snapshot is the strip's current content; only later ones are fresh draws for the feed.
+      // NOTE: The feed only sees live strips, near the view; draws elsewhere on the canvas are not listed.
+      let primed = false
       const unsub = onSnapshot(
         q,
         (snap) => {
+          const fresh: Draw[] = []
           for (const change of snap.docChanges()) {
-            if (change.type !== 'removed') cacheRef.current.apply(toPixel(change.doc.data()))
+            if (change.type === 'removed') continue
+            const pixel = toPixel(change.doc.data())
+            cacheRef.current.apply(pixel)
+            if (primed) fresh.push({ ...pixel, key: ++drawKey.current })
           }
+          primed = true
+          if (fresh.length) setDraws((prev) => [...fresh.reverse(), ...prev].slice(0, MAX_DRAWS))
           schedule()
         },
         (err) => {
@@ -366,7 +454,8 @@ export default function App({
 
   const onPointerMove = (e: PointerEvent) => {
     const cell = toCell(e.clientX, e.clientY)
-    setHover(cell.x >= 0 && cell.y >= 0 && cell.x < config.size && cell.y < config.size ? cell : null)
+    const inGrid = cell.x >= 0 && cell.y >= 0 && cell.x < config.size && cell.y < config.size
+    setHover((prev) => (!inGrid ? null : prev?.x === cell.x && prev.y === cell.y ? prev : cell))
     const p = pointer.current
     if (!p) return
     const dx = e.clientX - p.sx
@@ -405,43 +494,105 @@ export default function App({
     }
   }
 
+  // Shared by direct and buffered draws: handles logout, pause and the quota a reply reports.
+  // The one drawing route: a brush is several of these. Handles logout, pause and the quota a reply reports.
+  const postDraw = async (body: PixelBody) => {
+    const res = await fetch(`${apiBase}/api/pixels`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    const reply = res.status === 202 || res.status === 429 ? await res.json().catch(() => null) : null
+    const next = reply ? quotaFromReply(res.status, reply, clock()) : null
+    if (res.status === 401) {
+      sessionStorage.removeItem('pixelwar_token')
+      setToken(null)
+    } else if (res.status === 423) {
+      setPaused(true)
+    } else if (next) {
+      setQuota(next)
+    }
+    return { res, next }
+  }
+
   const paint = async (x: number, y: number) => {
     setError('')
     if (!token && !BYPASS_DISCORD) {
       setError('Please log in with Discord to draw')
       return
     }
+    const shape = shapeCells(x, y, brush, config.size)
+    const cells = profile ? cellsToPaint((px, py) => cache.get(px, py), shape, color, profile.id) : shape
+    if (!cells.length) return
+    if (buffered) {
+      setQueue((q) => [...q, { id: ++queueId.current, color, cells }])
+      return
+    }
     if (paused) {
       setError('Drawing is paused')
       return
     }
+    // The server would refuse anyway until the window ends.
+    if (isLimited(quota, clock())) {
+      setError(`${DRAW_ERRORS[429]} (retry in ${Math.ceil((quota!.resetAt - clock()) / 1000)}s)`)
+      return
+    }
 
+    // One request per pixel, in order; stops where the quota runs out instead of collecting 429s.
+    // NOTE: Sequential on purpose: web-proxy's quota check is not atomic, so parallel requests could
+    // all get a 202 and then be dropped by draw-pixel.
+    let drawn = 0
+    let left = quota ? remainingAt(quota, clock()) : Infinity
     try {
-      const res = await fetch(`${apiBase}${brush > 1 ? '/api/brush' : '/api/pixels'}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(brush > 1 ? { x, y, color, size: brush } : { x, y, color }),
-      })
-
-      if (res.status === 401) {
-        sessionStorage.removeItem('pixelwar_token')
-        setToken(null)
-      } else if (res.status === 423) {
-        setPaused(true)
-      }
-
-      if (!res.ok) {
-        const retryAfter = res.headers.get('Retry-After')
-        const baseMsg = DRAW_ERRORS[res.status] ?? 'Could not draw'
-        setError(res.status === 429 && retryAfter ? `${baseMsg} (retry in ${retryAfter}s)` : baseMsg)
+      for (const [cx, cy] of cells) {
+        if (left <= 0) break
+        const { res, next } = await postDraw({ x: cx, y: cy, color })
+        if (!res.ok) {
+          const retryAfter = res.headers.get('Retry-After')
+          const baseMsg = DRAW_ERRORS[res.status] ?? 'Could not draw'
+          const notes = [
+            res.status === 429 && retryAfter ? `retry in ${retryAfter}s` : '',
+            cells.length > 1 ? `${drawn}/${cells.length} pixels drawn` : '',
+          ].filter(Boolean)
+          setError(notes.length ? `${baseMsg} (${notes.join(', ')})` : baseMsg)
+          return
+        }
+        drawn++
+        if (next) left = next.remaining
       }
     } catch {
       setError('Could not reach backend')
+      return
     }
+    if (drawn < cells.length) setError(`${DRAW_ERRORS[429]} (${drawn}/${cells.length} pixels drawn: Buffer mode queues the rest)`)
   }
+
+  // Sends the buffer one pixel at a time, waiting out rate limits, pauses and failures.
+  useEffect(() => {
+    if (sending || !queue.length || paused || (!token && !BYPASS_DISCORD)) return
+    const at = clock()
+    const waitUntil = Math.max(drainRetryAt, isLimited(quota, at) ? quota!.resetAt + RESET_SLACK_MS : 0)
+    if (waitUntil > at) {
+      const timer = window.setTimeout(() => setDrainWake((n) => n + 1), waitUntil - at)
+      return () => window.clearTimeout(timer)
+    }
+    const head = queue[0]
+    setSending(true)
+    postDraw(nextPixel(head))
+      .then(({ res }) => {
+        // NOTE: A 202 only means queued: draw-pixel may still drop the pixel when a Discord draw used
+        // the quota meanwhile, and the buffer does not resend it.
+        if (res.status === 202) setQueue((q) => settle(q, head.id))
+        else if (res.status !== 429 && res.status !== 401 && res.status !== 423) setDrainRetryAt(clock() + RETRY_DELAY_MS)
+      })
+      .catch(() => setDrainRetryAt(clock() + RETRY_DELAY_MS))
+      .finally(() => setSending(false))
+    // postDraw is rebuilt every render; the state it reads is listed here.
+  }, [queue, quota, paused, token, sending, drainRetryAt, drainWake, apiBase])
+
 
   const onPointerUp = (e: PointerEvent) => {
     const p = pointer.current
@@ -477,7 +628,7 @@ export default function App({
   }
 
   return (
-    <main className="app">
+    <main className={token ? 'app' : 'app locked'}>
       <div className="backdrop" aria-hidden="true" />
 
       <canvas
@@ -499,6 +650,7 @@ export default function App({
           onLogout={logout}
           onHide={() => setDiscordOpen(false)}
           onToken={applyToken}
+          draws={draws}
           dev={{
             apiBase: API_BASE_EDITABLE ? { value: apiBaseInput, onChange: changeApiBase } : undefined,
             prodFirestore: firestore.prodAvailable
@@ -508,9 +660,7 @@ export default function App({
           }}
         />
       ) : (
-        <button type="button" className="unhide" aria-label="Show Discord panel" onClick={() => setDiscordOpen(true)}>
-          <Avatar profile={profile} size={44} />
-        </button>
+        <StatsButton profile={profile} quota={quota} onOpen={() => setDiscordOpen(true)} />
       )}
 
       <ToolPanel
@@ -522,14 +672,21 @@ export default function App({
         brush={brush}
         maxBrush={config.maxBrush}
         onBrush={setBrush}
+        buffered={buffered}
+        onBuffered={setBuffered}
         info={info}
         onCloseInfo={() => setInfo(null)}
-        grid={grid}
-        onGrid={setGrid}
+        grids={grids}
+        onGrids={setGrids}
       />
 
-      {(paused || error) && (
+      {(paused || error || queue.length > 0) && (
         <div className="toasts">
+          {queue.length > 0 && (
+            <output className="toast toast-buffer" aria-label="Buffered pixels">
+              {countCells(queue)} px buffered
+            </output>
+          )}
           {paused && (
             <output className="toast">
               <strong>Paused</strong>

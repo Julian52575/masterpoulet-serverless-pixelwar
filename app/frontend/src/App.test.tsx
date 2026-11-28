@@ -163,6 +163,22 @@ describe('App', () => {
     expect(JSON.parse(opts.body)).toEqual({ x: 2, y: 2, color: '#e50000' })
   })
 
+  it('remembers the view across reloads', async () => {
+    localStorage.setItem('pixelwar_view', JSON.stringify({ x: 100, y: 50, scale: 4 }))
+    window.location.hash = '#access_token=secret_discord_token&token_type=Bearer&expires_in=604800'
+    sizeCanvas(900, 600)
+    const { canvas, click, unmount } = await setup()
+    expect(screen.getByText('x4.0')).toBeInTheDocument()
+
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
+    expect(JSON.parse(calls('/api/pixels')[0][1].body)).toMatchObject({ x: 105, y: 55 })
+
+    fireEvent.wheel(canvas, { deltaY: -1, clientX: 0, clientY: 0 })
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('pixelwar_view')!).scale).toBeGreaterThan(4))
+    unmount()
+  })
+
   it('logs out and clears session token', async () => {
     sessionStorage.setItem('pixelwar_token', 'my_token')
     await setup()
@@ -565,6 +581,35 @@ describe('App', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Profile' }))
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
+  })
+
+  it('pops a bubble for live draws only while the Discord panel is hidden', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    await setup()
+    const listener = queryListeners.get('0_0_0')!
+    const snap = (data: Record<string, unknown>) => ({ docChanges: () => [{ type: 'added' as const, doc: { data: () => data } }] })
+    act(() => listener(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1' })))
+    await screen.findByRole('img', { name: 'nelly' })
+
+    act(() => listener(snap({ x: 2, y: 2, color: '#222222', author_name: 'early', author: '1' })))
+    expect(screen.queryByRole('list', { name: 'New draws' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    // Draws from before the panel was hidden do not pop.
+    expect(screen.queryByRole('list', { name: 'New draws' })).toBeNull()
+
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    act(() => listener(snap({ x: 5, y: 6, color: '#ff0000', author_name: 'nelly', author: '80351110224678912' })))
+    const bubble = within(screen.getByRole('list', { name: 'New draws' })).getByRole('listitem')
+    expect(bubble).toHaveTextContent('nelly')
+    expect(bubble).toHaveTextContent('(5, 6)')
+    expect(bubble.querySelector('img')).toHaveAttribute('src', 'https://cdn.discordapp.com/avatars/80351110224678912/abc.png?size=128')
+    expect(bubble.querySelector('.bubble-swatch')).toHaveAttribute('title', '#ff0000')
+
+    act(() => vi.advanceTimersByTime(4000))
+    expect(screen.queryByRole('list', { name: 'New draws' })).toBeNull()
+    vi.useRealTimers()
   })
 
   it('lets the grid be dragged fully off screen', async () => {

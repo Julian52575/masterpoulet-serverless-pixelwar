@@ -77,7 +77,7 @@ Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at
 |---|---|
 | grid | 10000 × 10000 |
 | tile | 256 × 256 (tile id `"<tx>_<ty>"` with `tx = floor(x / 256)`) |
-| brush | 1 to 16 |
+| brush | 1 to 1000, worked out by the frontend and sent as one `POST /api/pixels` per cell |
 | palette | `black #000000`, `white #ffffff`, `red #e50000`, `orange #ff9900`, `yellow #ffe600`, `green #02be01`, `blue #0083c7`, `purple #820080` (any `#rrggbb` is also accepted) |
 
 **Listeners:**

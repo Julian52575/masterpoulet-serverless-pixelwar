@@ -211,6 +211,13 @@ export function fillCells(ctx: CanvasRenderingContext2D, view: View, cells: [num
   ctx.save()
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
-  for (const [x, y] of cells) ctx.fillRect((x - view.x) * s, (y - view.y) * s, s, s)
+  // Big brushes reach far off screen; skipping those cells keeps each frame cheap.
+  const { width, height } = ctx.canvas ?? { width: Infinity, height: Infinity }
+  for (const [x, y] of cells) {
+    const px = (x - view.x) * s
+    const py = (y - view.y) * s
+    if (px + s < 0 || py + s < 0 || px > width || py > height) continue
+    ctx.fillRect(px, py, s, s)
+  }
   ctx.restore()
 }

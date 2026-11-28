@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile } from './discord'
-import { authorAvatar, type Draw } from './DrawFeed'
+import { authorAvatar, formatTime, type Draw } from './DrawFeed'
 
 export const BUBBLE_MS = 4000
 // A brush stroke arrives as a burst of draws; only the newest few get a bubble.
@@ -55,6 +55,11 @@ export function DrawBubbles({ draws, profile, active }: { draws: Draw[]; profile
             <span className="muted bubble-pos">
               ({d.x}, {d.y})
             </span>
+            {d.updatedAt && (
+              <time className="muted bubble-time" dateTime={d.updatedAt}>
+                {formatTime(d.updatedAt)}
+              </time>
+            )}
           </li>
         )
       })}

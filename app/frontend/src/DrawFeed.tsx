@@ -5,7 +5,7 @@ export type Draw = Pixel & { key: number }
 
 export const MAX_DRAWS = 200
 
-const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() : '')
+export const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() : '')
 
 // TODO: Store the author's avatar hash on pixel docs (draw-pixel): until then, other users get
 // Discord's default avatar for their id.

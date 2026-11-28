@@ -609,10 +609,12 @@ describe('App', () => {
     expect(screen.queryByRole('list', { name: 'New draws' })).toBeNull()
 
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    act(() => listener(snap({ x: 5, y: 6, color: '#ff0000', author_name: 'nelly', author: '80351110224678912' })))
+    act(() => listener(snap({ x: 5, y: 6, color: '#ff0000', author_name: 'nelly', author: '80351110224678912', updated_at: '2026-01-03T10:20:30Z' })))
     const bubble = within(screen.getByRole('list', { name: 'New draws' })).getByRole('listitem')
     expect(bubble).toHaveTextContent('nelly')
     expect(bubble).toHaveTextContent('(5, 6)')
+    expect(bubble.querySelector('time')).toHaveAttribute('datetime', '2026-01-03T10:20:30Z')
+    expect(bubble).toHaveTextContent(new Date('2026-01-03T10:20:30Z').toLocaleTimeString())
     expect(bubble.querySelector('img')).toHaveAttribute('src', 'https://cdn.discordapp.com/avatars/80351110224678912/abc.png?size=128')
     expect(bubble.querySelector('.bubble-swatch')).toHaveAttribute('title', '#ff0000')
 

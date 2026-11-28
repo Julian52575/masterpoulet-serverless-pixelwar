@@ -605,7 +605,7 @@ button:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 280px;
+  max-width: 360px;
   padding: 4px 12px 4px 4px;
   border: 1px solid var(--panel-border);
   border-radius: 999px;
@@ -628,7 +628,8 @@ button:hover {
   height: 16px;
 }
 
-.bubble-pos {
+.bubble-pos,
+.bubble-time {
   white-space: nowrap;
 }
 

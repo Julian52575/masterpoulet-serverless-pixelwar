@@ -16,6 +16,7 @@ let queryErrors: Map<string, (err: { code: string; message: string }) => void>
 let mockDocs: Map<string, Record<string, unknown>>
 let tileDocs: Map<string, Record<string, unknown>[]>
 let tileLoads: string[]
+let cornerLoads: string[][]
 let colors: string[]
 let strokes: number
 let fetchMock: ReturnType<typeof vi.fn>
@@ -36,6 +37,8 @@ vi.mock('firebase/firestore', () => {
       const tile = constraints.find((c) => c.field === 'tile')?.val as string | undefined
       const x0 = constraints.find((c) => c.field === 'x' && c.op === '>=')?.val as number | undefined
       const after = constraints.some((c) => 'startAfter' in c)
+      const ids = constraints.find((c) => c.field === '__name__' && c.op === 'in')?.val as string[] | undefined
+      if (ids) return { path: colRef.path, ids }
       // Strip queries are keyed like the app's strip keys: <tx>_<ty>_<strip>.
       return { path: colRef.path, tile, after, key: x0 === undefined ? tile : `${tile}_${(x0 % 256) / 32}` }
     },
@@ -55,7 +58,12 @@ vi.mock('firebase/firestore', () => {
         else docListeners.delete(target.path)
       }
     },
-    getDocs: async (target: { tile: string; after: boolean }) => {
+    getDocs: async (target: { tile: string; after: boolean; ids?: string[] }) => {
+      if (target.ids) {
+        cornerLoads.push(target.ids)
+        const docs = target.ids.filter((id) => mockDocs.has(`pixels/${id}`))
+        return { docs: docs.map((id) => ({ id, data: () => mockDocs.get(`pixels/${id}`)! })) }
+      }
       tileLoads.push(target.tile)
       // Every doc fits on the first page; a follow-up page is empty.
       return { docs: target.after ? [] : (tileDocs.get(target.tile) ?? []).map((d) => ({ data: () => d })) }
@@ -84,6 +92,7 @@ beforeEach(() => {
   mockDocs = new Map()
   tileDocs = new Map()
   tileLoads = []
+  cornerLoads = []
   colors = []
   strokes = 0
   replies = {}
@@ -699,17 +708,56 @@ describe('App', () => {
 
   it('zoomed out past 16 tiles, loads tiles once and drops live strips after a delay', async () => {
     sizeCanvas(1280, 800)
-    // The view starts right of the Discord panel, so tile 4 is the last column in view.
     tileDocs.set('4_3', [{ x: 1100, y: 800, color: '#abcdef', author_name: 'dan', updated_at: '2026-01-01T00:00:00Z' }])
     const { canvas } = await setup()
+    // x0.5: about 54 tiles in view, past the 16 that get live strips but few enough to load.
     for (let i = 0; i < 12; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
-    expect(await screen.findByText(/x1\.0/)).toBeInTheDocument()
+    expect(await screen.findByText(/x0\.5/)).toBeInTheDocument()
 
     await waitFor(() => expect(colors).toContain('#abcdef'))
     expect(tileLoads.filter((t) => t === '4_3')).toHaveLength(1)
     // Unsubscribing waits 2 s, so a zoom wobble does not re-read whole strips.
     expect(queryListeners.size).toBeGreaterThan(0)
     await waitFor(() => expect(queryListeners.size).toBe(0), { timeout: 3000 })
+  })
+
+  it('zooms out to x0.1 and stops loading tiles once more are in view than the cache holds', async () => {
+    sizeCanvas(1280, 800)
+    const { canvas } = await setup()
+    for (let i = 0; i < 30; i++) fireEvent.wheel(canvas, { deltaY: 1, clientX: 0, clientY: 0 })
+    expect(await screen.findByText(/x0\.1/)).toBeInTheDocument()
+    const loads = tileLoads.length
+    fireEvent.pointerDown(canvas, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 50, clientY: 50, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 50, clientY: 50, pointerId: 1 })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(tileLoads.length).toBe(loads)
+    expect(loads).toBeLessThanOrEqual(200)
+  })
+
+  it('builds the minimap from each tile corner and moves the view from it', async () => {
+    mockDocs.set('pixels/256_512', { x: 256, y: 512, color: '#123456' })
+    sizeCanvas(800, 600)
+    await setup()
+    await waitFor(() => expect(colors).toContain('#123456'))
+    // 40 × 40 tiles, 30 ids per `in` query.
+    expect(cornerLoads).toHaveLength(54)
+    expect(cornerLoads.flat()).toContain('256_512')
+    expect(cornerLoads.flat()).toHaveLength(1600)
+
+    const minimap = screen.getByRole('slider', { name: 'Minimap' })
+    expect(minimap.previousElementSibling).toBe(screen.getByRole('status', { name: 'Cursor and zoom' }))
+    vi.spyOn(minimap, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 160, height: 160, right: 160, bottom: 160, x: 0, y: 0, toJSON: () => ({}),
+    })
+    // The minimap's center is the grid's center: (5000, 5000) lands in the middle of the 800×600 canvas at x8.
+    fireEvent.pointerDown(minimap, { clientX: 80, clientY: 80, pointerId: 1 })
+    fireEvent.pointerUp(minimap, { clientX: 80, clientY: 80, pointerId: 1 })
+    const highlight = minimap.querySelector<HTMLElement>('.minimap-view')!
+    expect(parseFloat(highlight.style.left)).toBeCloseTo((5000 - 50) * 0.016)
+    expect(parseFloat(highlight.style.top)).toBeCloseTo((5000 - 37.5) * 0.016)
+    // 100 cells would be 1.6px: the highlight is kept at least 2px wide so it stays visible.
+    expect(highlight.style.width).toBe('2px')
   })
 
   it('pages a tile load past 10000 pixels', async () => {

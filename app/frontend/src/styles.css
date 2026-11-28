@@ -41,7 +41,8 @@ body {
 .locked .tools,
 .locked .readout,
 .locked .scrollbar,
-.locked .bubbles {
+.locked .bubbles,
+.locked .minimap {
   filter: blur(2px);
 }
 
@@ -455,9 +456,6 @@ body {
 }
 
 .readout {
-  position: absolute;
-  right: calc(var(--tools-w) + var(--scrollbar) + var(--gap));
-  bottom: calc(var(--scrollbar) + var(--gap));
   display: flex;
   gap: 10px;
   padding: 6px 10px;
@@ -664,4 +662,41 @@ button:hover {
       opacity: 0;
     }
   }
+}
+
+/* Bottom right, above the scrollbars: the readout sits on top of the minimap. */
+.corner {
+  position: absolute;
+  right: calc(var(--tools-w) + var(--scrollbar) + var(--gap));
+  bottom: calc(var(--scrollbar) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.minimap {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.minimap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.minimap-view {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  background: rgba(124, 92, 255, 0.15);
+  pointer-events: none;
 }

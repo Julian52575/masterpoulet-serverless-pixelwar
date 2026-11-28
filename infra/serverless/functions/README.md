@@ -100,7 +100,7 @@ flowchart TB
     Logs["Function logs<br/>'trace record' entries"] --> Sink[Log sink] --> LB[("Log bucket pixelwar-traces<br/>7 days, analytics")]
     Logs -. excluded from .-> Default[(_Default bucket)]
     Logs --> Metric["Metric pixelwar/request_failures<br/>labels: service, reason"]
-    LB -.-> Saved["Shared saved queries<br/>2 Logs Explorer filters, 3 Log Analytics SQL"]
+    LB -.-> Saved["Shared saved queries<br/>2 Logs Explorer filters, 4 Log Analytics SQL"]
   end
   IAM["One SA per function, least privilege:<br/>datastore viewer/user, topic publisher,<br/>bucket roles, secret accessor,<br/>logWriter + tracesWriter for all"]
 ```

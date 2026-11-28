@@ -24,4 +24,12 @@ describe('buffer', () => {
   it('counts the pixels left to draw', () => {
     expect(countCells([motif(1), { ...motif(2), cells: [[0, 0]] }])).toBe(4)
   })
+
+  it('sends and drops per-cell colors along with their cells', () => {
+    const image: Pending = { id: 1, cells, color: ['#000001', '#000002', '#000003'] }
+    expect(nextPixel(image)).toEqual({ x: 5, y: 5, color: '#000001' })
+    const [rest] = settle([image], 1)
+    expect(rest).toEqual({ id: 1, cells: [[6, 5], [5, 6]], color: ['#000002', '#000003'] })
+    expect(nextPixel(rest)).toEqual({ x: 6, y: 5, color: '#000002' })
+  })
 })

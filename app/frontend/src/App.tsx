@@ -22,8 +22,9 @@ import { drawGridLines, fillCells, TileCache, type Pixel, type View } from './ti
 import { ExpiredTokenError, fetchProfile, type Profile } from './discord'
 import { DiscordPanel } from './DiscordPanel'
 import { StatsButton } from './StatsButton'
-import { cellsToPaint } from './brush'
-import { shapeCells, type Brush, type Cell } from './shapes'
+import { cellsToPaint, colorAt, type Stroke } from './brush'
+import { shapeCells, type Brush } from './shapes'
+import { ImageError, loadImage, stampStroke, svgRaster, toStamp, type ImageSource, type Stamp } from './image'
 import { countCells, nextPixel, settle, type Pending, type PixelBody } from './buffer'
 import { clock, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
@@ -156,6 +157,9 @@ export default function App({
   const [mode, setMode] = useState<Mode>('draw')
   const [color, setColor] = useState(DEFAULT_CONFIG.palette.red)
   const [brush, setBrush] = useState<Brush>({ size: 1, shape: 'square', outline: false, height: 1 })
+  const [imageOn, setImageOn] = useState(false)
+  const [imageSource, setImageSource] = useState<ImageSource | null>(null)
+  const [svgStamp, setSvgStamp] = useState<{ source: ImageSource; stamp: Stamp } | null>(null)
   // FIXME: Read sessionStorage here, not in the mount effect: the first render looks logged out,
   // so a logged-in reload flashes the blur and the login view for a frame.
   const [token, setToken] = useState<string | null>(null)
@@ -167,7 +171,7 @@ export default function App({
   const [error, setError] = useState('')
   const [grids, setGrids] = useState<Grids>({ pixels: true, strips: false, tiles: false })
   const gridsRef = useRef(grids)
-  const previewRef = useRef<{ cells: Cell[]; color: string } | null>(null)
+  const previewRef = useRef<Stroke | null>(null)
   const [draws, setDraws] = useState<Draw[]>([])
   const drawKey = useRef(0)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -278,15 +282,44 @@ export default function App({
     schedule()
   }, [queue, schedule])
 
-  // Shows which pixels a click would touch: the brush shape in its color, or the one inspected pixel.
+  // A PNG/JPG keeps its own size; an SVG is redrawn whenever the brush size changes, keeping the
+  // previous size on screen meanwhile. Tagging it with its source keeps another file's stamp out.
+  const svgSize = imageSource && 'svg' in imageSource ? brush.size : 0
+  const rasterStamp = useMemo(() => (imageSource && 'raster' in imageSource ? toStamp(imageSource.raster) : null), [imageSource])
+  const stamp = rasterStamp ?? (svgStamp?.source === imageSource ? svgStamp.stamp : null)
+  useEffect(() => {
+    if (!imageSource || !('svg' in imageSource)) return
+    let live = true
+    svgRaster(imageSource.svg, svgSize)
+      .then((raster) => {
+        if (live) setSvgStamp({ source: imageSource, stamp: toStamp(raster) })
+      })
+      .catch((err) => {
+        if (live) setError(err instanceof ImageError ? err.message : 'Could not read this image')
+      })
+    return () => {
+      live = false
+    }
+  }, [imageSource, svgSize])
+
+  // What a click at (x, y) would paint; null while the image tool has no image yet.
+  const strokeAt = useCallback(
+    (x: number, y: number): Stroke | null => {
+      if (!imageOn) return { cells: shapeCells(x, y, brush, config.size), color }
+      return stamp ? stampStroke(stamp, x, y, config.size) : null
+    },
+    [imageOn, stamp, brush, color, config.size],
+  )
+
+  // Shows which pixels a click would touch: the brush or image under the cursor, or the one inspected pixel.
   useEffect(() => {
     previewRef.current = !hover
       ? null
       : mode === 'draw'
-        ? { cells: shapeCells(hover.x, hover.y, brush, config.size), color }
+        ? strokeAt(hover.x, hover.y)
         : { cells: [[hover.x, hover.y]], color: SELECT_HIGHLIGHT }
     schedule()
-  }, [hover, mode, brush, color, config.size, schedule])
+  }, [hover, mode, strokeAt, schedule])
 
   // Browser zoom would scale the side panels too; only the canvas zooms, through its own wheel handler.
   // NOTE: This also takes page zoom away from users who need it to read the panels.
@@ -584,11 +617,16 @@ export default function App({
       setError('Please log in with Discord to draw')
       return
     }
-    const shape = shapeCells(x, y, brush, config.size)
-    const cells = profile ? cellsToPaint((px, py) => cache.get(px, py), shape, color, profile.id) : shape
+    const full = strokeAt(x, y)
+    if (!full) {
+      setError('Pick an image to draw first')
+      return
+    }
+    const stroke = profile ? cellsToPaint((px, py) => cache.get(px, py), full, profile.id) : full
+    const { cells } = stroke
     if (!cells.length) return
     if (buffered) {
-      setQueue((q) => [...q, { id: ++queueId.current, color, cells }])
+      setQueue((q) => [...q, { id: ++queueId.current, ...stroke }])
       return
     }
     if (paused) {
@@ -610,7 +648,7 @@ export default function App({
       for (const [i, [cx, cy]] of cells.entries()) {
         if (left <= 0) break
         if (i > 0) await new Promise((r) => window.setTimeout(r, drawGapMs))
-        const { res, next } = await postDraw({ x: cx, y: cy, color })
+        const { res, next } = await postDraw({ x: cx, y: cy, color: colorAt(stroke.color, i) })
         if (!res.ok) {
           const retryAfter = res.headers.get('Retry-After')
           const baseMsg = DRAW_ERRORS[res.status] ?? 'Could not draw'
@@ -669,6 +707,13 @@ export default function App({
     } else void paint(x, y)
   }
 
+
+  const pickImage = (file: File) => {
+    setError('')
+    loadImage(file)
+      .then(setImageSource)
+      .catch((err) => setError(err instanceof ImageError ? err.message : 'Could not read this image'))
+  }
 
   const applyToken = (pasted: string) => {
     sessionStorage.setItem('pixelwar_token', pasted)
@@ -739,6 +784,9 @@ export default function App({
         onBrush={setBrush}
         buffered={buffered}
         onBuffered={setBuffered}
+        image={{ on: imageOn, name: imageSource?.name, scales: Boolean(imageSource && 'svg' in imageSource) }}
+        onImage={setImageOn}
+        onImageFile={pickImage}
         info={info}
         onCloseInfo={() => setInfo(null)}
         grids={grids}

@@ -1,9 +1,12 @@
 import type { Pixel } from './tiles'
 import { SHAPES, type Brush, type Shape } from './shapes'
+import { IMAGE_ACCEPT } from './image'
 
 export type Mode = 'draw' | 'select'
 export type Info = { x: number; y: number; pixel?: Pixel }
 export type Grids = { pixels: boolean; strips: boolean; tiles: boolean }
+// `name` is the loaded file; `scales` is true for an SVG, which follows the brush size.
+export type ImageTool = { on: boolean; name?: string; scales: boolean }
 
 const SHAPE_ICONS: Record<Shape, string> = { square: '■', rectangle: '▬', circle: '●', star: '★', crescent: '☾' }
 
@@ -26,6 +29,9 @@ export function ToolPanel({
   onGrids,
   buffered,
   onBuffered,
+  image,
+  onImage,
+  onImageFile,
 }: {
   mode: Mode
   onMode: (mode: Mode) => void
@@ -41,6 +47,9 @@ export function ToolPanel({
   onGrids: (grids: Grids) => void
   buffered: boolean
   onBuffered: (on: boolean) => void
+  image: ImageTool
+  onImage: (on: boolean) => void
+  onImageFile: (file: File) => void
 }) {
   const clamp = (value: string) => Math.min(maxBrush, Math.max(1, Math.floor(Number(value)) || 1))
   return (
@@ -81,27 +90,58 @@ export function ToolPanel({
                 key={sh}
                 type="button"
                 aria-label={`Shape ${sh}`}
-                aria-pressed={brush.shape === sh}
+                aria-pressed={!image.on && brush.shape === sh}
                 title={sh}
-                onClick={() => onBrush({ ...brush, shape: sh })}
+                onClick={() => {
+                  onImage(false)
+                  onBrush({ ...brush, shape: sh })
+                }}
                 className="shape"
               >
                 {SHAPE_ICONS[sh]}
               </button>
             ))}
+            <button
+              type="button"
+              aria-label="Shape image"
+              aria-pressed={image.on}
+              title="image"
+              onClick={() => onImage(true)}
+              className="shape"
+            >
+              🖼
+            </button>
           </div>
-          <label className="field">
-            {brush.shape === 'rectangle' ? 'Width' : 'Brush'}
-            <input
-              aria-label="Brush"
-              type="number"
-              min={1}
-              max={maxBrush}
-              value={brush.size}
-              onChange={(e) => onBrush({ ...brush, size: clamp(e.target.value) })}
-            />
-          </label>
-          {brush.shape === 'rectangle' && (
+          {image.on && (
+            <label className="field image-field" title={image.name}>
+              {image.name ?? 'PNG, JPG or SVG'}
+              <input
+                aria-label="Image file"
+                type="file"
+                accept={IMAGE_ACCEPT}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) onImageFile(file)
+                  // Lets the same file be picked again after it was edited.
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
+          {(!image.on || image.scales) && (
+            <label className="field">
+              {!image.on && brush.shape === 'rectangle' ? 'Width' : 'Brush'}
+              <input
+                aria-label="Brush"
+                type="number"
+                min={1}
+                max={maxBrush}
+                value={brush.size}
+                onChange={(e) => onBrush({ ...brush, size: clamp(e.target.value) })}
+              />
+            </label>
+          )}
+          {!image.on && brush.shape === 'rectangle' && (
             <label className="field">
               Height
               <input
@@ -113,10 +153,12 @@ export function ToolPanel({
               />
             </label>
           )}
-          <label className="check">
-            <input type="checkbox" checked={brush.outline} onChange={(e) => onBrush({ ...brush, outline: e.target.checked })} />
-            Outline
-          </label>
+          {!image.on && (
+            <label className="check">
+              <input type="checkbox" checked={brush.outline} onChange={(e) => onBrush({ ...brush, outline: e.target.checked })} />
+              Outline
+            </label>
+          )}
           <label className="check" title="Queue draws and send them as the rate limit allows">
             <input type="checkbox" checked={buffered} onChange={(e) => onBuffered(e.target.checked)} />
             Buffer

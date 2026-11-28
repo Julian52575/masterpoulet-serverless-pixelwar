@@ -711,6 +711,88 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
   })
 
+  it('lists active players by latest draw, including the logged-in user, and follows a targeted one', async () => {
+    sizeCanvas(800, 600)
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    const { canvas } = await setup()
+    const listener = queryListeners.get('0_0_0')!
+    const snap = (...rows: Record<string, unknown>[]) => ({ docChanges: () => rows.map((data) => ({ type: 'added' as const, doc: { data: () => data } })) })
+    const carol = (x: number, y: number, at: string) => ({ x, y, color: '#336699', author_name: 'carol', author: '175928847299117063', updated_at: at })
+    act(() => listener(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1', updated_at: '2026-01-01T00:00:00Z' })))
+    await screen.findByRole('img', { name: 'nelly' })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Players (1)' }))
+    const rows = () => within(screen.getByRole('list', { name: 'Active players' })).getAllByRole('listitem')
+    // Before any draw, only the user is listed; draws from before the page opened do not count.
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent('nelly (you)')
+    expect(rows()[0]).toHaveTextContent('0 px')
+
+    act(() => listener(snap(carol(3, 4, '2026-01-02T00:00:00Z'), carol(4, 4, '2026-01-02T00:00:01Z'))))
+    expect(rows().map((r) => r.querySelector('.feed-author')!.textContent)).toEqual(['carol', 'nelly (you)'])
+    expect(rows()[0]).toHaveTextContent('2 px')
+    expect(rows()[0]).toHaveTextContent(new Date('2026-01-02T00:00:01Z').toLocaleTimeString())
+
+    act(() => listener(snap({ x: 5, y: 6, color: '#ff0000', author_name: 'nelly', author: '80351110224678912', updated_at: '2026-01-03T00:00:00Z' })))
+    expect(rows().map((r) => r.querySelector('.feed-author')!.textContent)).toEqual(['nelly (you)', 'carol'])
+
+    // Targeting carol centers the view on her next draw: at x8, the canvas center is her pixel.
+    fireEvent.click(screen.getByRole('button', { name: 'Target carol' }))
+    expect(screen.getByRole('button', { name: 'Target carol' })).toHaveAttribute('aria-pressed', 'true')
+    act(() => listener(snap(carol(200, 100, '2026-01-04T00:00:00Z'), carol(201, 100, '2026-01-04T00:00:01Z'))))
+    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 })
+    expect(screen.getByLabelText('Cursor and zoom')).toHaveTextContent('(201, 100)')
+
+    // Someone else's draw does not move the view.
+    act(() => listener(snap({ x: 9, y: 9, color: '#000000', author_name: 'nelly', author: '80351110224678912', updated_at: '2026-01-05T00:00:00Z' })))
+    fireEvent.pointerMove(canvas, { clientX: 408, clientY: 300 })
+    expect(screen.getByLabelText('Cursor and zoom')).toHaveTextContent('(202, 100)')
+
+    // The hidden panel's button shows the target's picture with a target mark.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    const stats = screen.getByRole('button', { name: 'Show Discord panel' })
+    expect(within(stats).getByRole('img', { name: 'Targeting carol' })).toBeInTheDocument()
+    expect(within(stats).getByRole('img', { name: 'carol' }).getAttribute('src')).toMatch(/embed\/avatars\/\d\.png$/)
+
+    // Clicking the target again stops following, and the button shows the user again.
+    fireEvent.click(stats)
+    fireEvent.click(screen.getByRole('tab', { name: 'Players (2)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Target carol' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    expect(screen.queryByRole('img', { name: /Targeting/ })).toBeNull()
+    expect(screen.getByRole('img', { name: 'nelly' })).toBeInTheDocument()
+  })
+
+  it('lets a user target themselves, and marks a target without a picture', async () => {
+    sizeCanvas(800, 600)
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    const { canvas } = await setup()
+    const listener = queryListeners.get('0_0_0')!
+    const snap = (data: Record<string, unknown>) => ({ docChanges: () => [{ type: 'added' as const, doc: { data: () => data } }] })
+    act(() => listener(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1' })))
+    await screen.findByRole('img', { name: 'nelly' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Players (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Target nelly' }))
+    act(() => listener(snap({ x: 300, y: 50, color: '#ff0000', author_name: 'nelly', author: '80351110224678912', updated_at: '2026-01-03T00:00:00Z' })))
+    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 })
+    expect(screen.getByLabelText('Cursor and zoom')).toHaveTextContent('(300, 50)')
+
+    act(() => listener(snap({ x: 2, y: 2, color: '#000000', author_name: 'ghost', updated_at: '2026-01-04T00:00:00Z' })))
+    fireEvent.click(screen.getByRole('button', { name: 'Target ghost' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    const stats = screen.getByRole('button', { name: 'Show Discord panel' })
+    expect(within(stats).getByRole('img', { name: 'Targeting ghost' })).toBeInTheDocument()
+    expect(stats.querySelector('.avatar-empty')).not.toBeNull()
+  })
+
+  it('shows an empty players list while logged out', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('tab', { name: 'Players' }))
+    expect(screen.getByText('Players who draw in view show up here.')).toBeInTheDocument()
+  })
+
   it('pops a bubble for live draws only while the Discord panel is hidden', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }

@@ -172,6 +172,27 @@ body {
   text-align: left;
 }
 
+.stats-target {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Sits under the picture, overlapping its bottom edge. */
+.target-mark {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
 .stats.limited {
   border-color: var(--danger);
 }
@@ -435,6 +456,24 @@ body {
   height: 22px;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.feed-item.targeted {
+  outline: 2px solid var(--danger);
+}
+
+.target-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.target-btn[aria-pressed='true'] {
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 .feed-empty {

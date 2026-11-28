@@ -64,7 +64,7 @@ The lines are routed to the **`pixelwar-traces`** log bucket, kept **7 days**, w
 | Pixelwar: trace records | Logs Explorer | every trace record line |
 | Pixelwar: failed requests | Logs Explorer | lines with `outcome.ok=false` |
 | Pixelwar: requests of the last day | Log Analytics | one row per request, latest first; after a retry the latest outcome wins |
-| Pixelwar: lines of the latest requests | Log Analytics | every line of the 20 latest requests, grouped by request; uncomment its `request_id` line to follow one request |
+| Pixelwar: 20 latest requests, step by step across services | Log Analytics | every line of the 20 latest requests, grouped by request; uncomment its `request_id` line to follow one request |
 | Pixelwar: failures by service and reason | Log Analytics | failed requests of the last 7 days, most frequent first |
 
 A Logs Explorer saved query does not keep its scope: first pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, since the lines are not in `_Default`. To follow one request there, filter `jsonPayload.request_id="<id>"`. The SQL lives in `infra/serverless/functions/queries/`.

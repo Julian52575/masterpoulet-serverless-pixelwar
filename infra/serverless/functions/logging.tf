@@ -78,7 +78,7 @@ locals {
 
   trace_sql_queries = {
     "pixelwar-trace-requests"      = { display_name = "Pixelwar: requests of the last day", file = "requests.sql" }
-    "pixelwar-trace-request-lines" = { display_name = "Pixelwar: lines of the latest requests", file = "request-lines.sql" }
+    "pixelwar-trace-request-lines" = { display_name = "Pixelwar: 20 latest requests, step by step across services", file = "request-lines.sql" }
     "pixelwar-trace-failure-count" = { display_name = "Pixelwar: failures by service and reason", file = "failures.sql" }
   }
 }

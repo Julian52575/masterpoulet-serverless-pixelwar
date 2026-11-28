@@ -1,12 +1,14 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
+const { isolateFromCloud } = require("@pixelwar/shared/testing");
 
 describe("index.js", () => {
   let server;
   let baseUrl;
 
   before(async () => {
+    isolateFromCloud();
     Object.assign(process.env, {
       DISCORD_CLIENT_ID: "123456789012345678",
       DISCORD_CLIENT_SECRET: "secret",

@@ -7,7 +7,7 @@ Code every Pixelwar function uses, kept in one place instead of one copy per fun
 | `@pixelwar/shared/tracing` | OpenTelemetry setup, spans, W3C trace context for Pub/Sub, trace fields for the logs (see [bot/README.md](../bot/README.md#tracing)) |
 | `@pixelwar/shared/logger` | `createLogger(defaultService)`: JSON log lines for Cloud Logging, with the trace fields. Each function's `logger.js` names its service |
 | `@pixelwar/shared/trace-record` | `createTraceRecorder({ service })`: logs a service's part of a request as one structured `trace record` line, joined to the other services' lines on `request_id` (see [bot/README.md](../bot/README.md#trace-records)) |
-| `@pixelwar/shared/testing` | `InMemorySpanExporter`, `SpanKind`, `SpanStatusCode`, so function tests need no OpenTelemetry dependency |
+| `@pixelwar/shared/testing` | `InMemorySpanExporter`, `SpanKind`, `SpanStatusCode`, so function tests need no OpenTelemetry dependency; `isolateFromCloud()`, called before a test requires `index.js`: it turns off `BYPASS_DISCORD` and points the Google clients at an unreachable host, so a test never reaches GCP whatever the shell exports |
 
 ## How functions get it
 

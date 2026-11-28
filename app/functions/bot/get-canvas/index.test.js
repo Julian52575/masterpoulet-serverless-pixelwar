@@ -1,6 +1,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
+const { isolateFromCloud } = require("@pixelwar/shared/testing");
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64");
 
@@ -9,6 +10,7 @@ describe("index.js", () => {
   let baseUrl;
 
   before(async () => {
+    isolateFromCloud();
     process.env.SNAPSHOT_BUCKET = "teamx-dev-snapshots";
     require("./index");
     const { getTestServer } = require("@google-cloud/functions-framework/testing");

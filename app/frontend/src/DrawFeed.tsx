@@ -3,7 +3,8 @@ import type { Pixel } from './tiles'
 
 export type Draw = Pixel & { key: number }
 
-export const MAX_DRAWS = 200
+// Kept across refreshes: 999 draws are about 160 KB of the ~5 MB session storage.
+export const MAX_DRAWS = 999
 
 export const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() : '')
 

@@ -846,6 +846,33 @@ describe('App', () => {
     expect(screen.getByText('Players who draw in view show up here.')).toBeInTheDocument()
   })
 
+  it('keeps the received draws and active players across a page refresh', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    const snap = (data: Record<string, unknown>) => ({ docChanges: () => [{ type: 'added' as const, doc: { data: () => data } }] })
+    const carol = (x: number, at: string) => ({ x, y: 4, color: '#336699', author_name: 'carol', author: '175928847299117063', updated_at: at })
+    const first = await setup()
+    act(() => queryListeners.get('0_0_0')!(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1' })))
+    act(() => queryListeners.get('0_0_0')!(snap(carol(3, '2026-01-02T00:00:00Z'))))
+    act(() => queryListeners.get('0_0_0')!(snap(carol(4, '2026-01-02T00:00:01Z'))))
+    first.unmount()
+
+    await setup()
+    act(() => queryListeners.get('0_0_0')!(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1' })))
+    await screen.findByRole('img', { name: 'nelly' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Draws (2)' }))
+
+    // New draws arrive on top of the restored ones.
+    act(() => queryListeners.get('0_0_0')!(snap(carol(5, '2026-01-02T00:00:02Z'))))
+    const items = within(screen.getByRole('list', { name: 'Received draws' })).getAllByRole('listitem')
+    expect(items.map((i) => i.textContent!.match(/\((\d+), 4\)/)![1])).toEqual(['5', '4', '3'])
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Players (2)' }))
+    const carolRow = within(screen.getByRole('list', { name: 'Active players' })).getAllByRole('listitem')[0]
+    expect(carolRow).toHaveTextContent('carol')
+    expect(carolRow).toHaveTextContent('3 px')
+  })
+
   it('pops a bubble for live draws only while the Discord panel is hidden', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }

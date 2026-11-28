@@ -32,7 +32,7 @@ export async function loadCorners(db: Firestore, gridSize: number, tileSize: num
   return colors
 }
 
-/** One square per tile; the white background stands in for unpainted corners. */
+/** One square per tile; the element's background stands in for unpainted corners. */
 export function drawMinimap(
   ctx: CanvasRenderingContext2D,
   gridSize: number,
@@ -58,12 +58,14 @@ type Props = {
   width: number
   height: number
   gridSize: number
+  /** Never-painted tiles show the page instead of white. */
+  transparent?: boolean
   /** Moves the view so its center lands on this cell. */
   onCenter: (x: number, y: number) => void
   children?: ReactNode
 }
 
-export function Minimap({ canvasRef, view, width, height, gridSize, onCenter, children }: Props) {
+export function Minimap({ canvasRef, view, width, height, gridSize, transparent, onCenter, children }: Props) {
   const dragging = useRef(false)
   const k = MINIMAP_PX / gridSize
 
@@ -77,7 +79,7 @@ export function Minimap({ canvasRef, view, width, height, gridSize, onCenter, ch
     <div className="corner">
       {children}
       <div
-        className="minimap"
+        className={transparent ? 'minimap transparent' : 'minimap'}
         role="slider"
         aria-label="Minimap"
         aria-valuetext={`View at (${Math.round(view.x)}, ${Math.round(view.y)})`}

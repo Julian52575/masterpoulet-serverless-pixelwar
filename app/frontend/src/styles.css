@@ -404,8 +404,13 @@ body {
   cursor: pointer;
 }
 
-.grids {
-  margin: auto 0 0;
+.unpainted {
+  margin-top: auto;
+}
+
+.toggles {
+  margin-inline: 0;
+  margin-bottom: 0;
   padding: 0;
   border: 0;
   display: flex;
@@ -413,7 +418,7 @@ body {
   gap: 4px;
 }
 
-.grids legend {
+.toggles legend {
   padding: 0;
   margin-bottom: 4px;
 }
@@ -559,6 +564,12 @@ body {
   border: 1px solid var(--accent);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* The only toast that takes clicks: it clears the buffer. */
+  pointer-events: auto;
+}
+
+.toast-buffer:hover {
+  background: rgba(124, 92, 255, 0.35);
 }
 
 .toast-error {
@@ -756,6 +767,10 @@ button:hover {
   touch-action: none;
 }
 
+.minimap.transparent {
+  background: rgba(20, 20, 32, 0.45);
+}
+
 .minimap canvas {
   display: block;
   width: 100%;
@@ -769,4 +784,100 @@ button:hover {
   border: 2px solid var(--accent);
   background: rgba(124, 92, 255, 0.15);
   pointer-events: none;
+}
+
+/* Phones: the Discord panel takes the whole width and the tools become a bar along the bottom,
+   scrolling sideways. Scrollbars give way to dragging and pinching. */
+@media (max-width: 640px) {
+  :root {
+    --discord-w: 100vw;
+    --tools-w: 0px;
+    --tools-h: calc(112px + env(safe-area-inset-bottom));
+    --scrollbar: 0px;
+  }
+
+  .scrollbar {
+    display: none;
+  }
+
+  .tools {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: var(--tools-h);
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-left: 0;
+    border-top: 1px solid var(--panel-border);
+    overflow: auto;
+    touch-action: pan-x pan-y;
+  }
+
+  .tools > *,
+  .tool-body > * {
+    flex: none;
+  }
+
+  .modes {
+    width: 72px;
+  }
+
+  .tool-body {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(4, 32px);
+  }
+
+  .shapes {
+    grid-template-columns: repeat(3, 32px);
+  }
+
+  .field {
+    width: 72px;
+  }
+
+  .image-field {
+    width: 120px;
+  }
+
+  .tool-body > .muted,
+  .info {
+    width: 180px;
+  }
+
+  .unpainted {
+    margin-top: 0;
+  }
+
+  /* Below the stats button in the top left corner. */
+  .toasts {
+    top: calc(var(--gap) + 52px);
+    max-width: calc(100vw - 2 * var(--gap));
+  }
+
+  .corner {
+    bottom: calc(var(--tools-h) + var(--gap));
+  }
+
+  /* Shrunk from the corner; the pull-up keeps the readout sitting on it. */
+  .minimap {
+    transform: scale(0.6);
+    transform-origin: bottom right;
+    margin-top: -64px;
+  }
+
+  .bubbles {
+    bottom: calc(var(--tools-h) + var(--gap));
+  }
+
+  /* Clear of the minimap on the right. */
+  .bubble {
+    max-width: calc(100vw - 96px - 3 * var(--gap));
+  }
 }

@@ -26,7 +26,7 @@ import { cellsToPaint, colorAt, type Stroke } from './brush'
 import { shapeCells, type Brush } from './shapes'
 import { ImageError, loadImage, stampStroke, svgRaster, toStamp, type ImageSource, type Stamp } from './image'
 import { countCells, enqueue, nextPixel, settle, type Pending, type PixelBody } from './buffer'
-import { clock, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
+import { clock, DEFAULT_LIMIT, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
 import { MAX_DRAWS, type Draw } from './DrawFeed'
 import { loadView, saveView } from './view'
@@ -101,6 +101,8 @@ const RESET_SLACK_MS = 50
 // Back-to-back draws race in the backend and some get dropped, so draws are spaced out.
 const DRAW_GAP_MS = 150
 const SELECT_HIGHLIGHT = '#808080'
+// Matches the phone breakpoint in styles.css.
+const MOBILE_MAX_WIDTH = 640
 
 const toPixel = (d: DocumentData): Pixel => ({
   x: d.x,
@@ -155,6 +157,8 @@ export default function App({
   const frame = useRef(0)
   // `cell` is where the press started: a click draws there even if the cursor drifted before release.
   const pointer = useRef<{ sx: number; sy: number; moved: boolean; cell: { x: number; y: number } } | null>(null)
+  // Every pointer currently down, so two fingers can pinch-zoom.
+  const touches = useRef(new Map<number, { x: number; y: number }>())
 
   const [mode, setMode] = useState<Mode>('draw')
   const [color, setColor] = useState(DEFAULT_CONFIG.palette.red)
@@ -173,6 +177,8 @@ export default function App({
   const [error, setError] = useState('')
   const [grids, setGrids] = useState<Grids>({ pixels: true, strips: false, tiles: false })
   const gridsRef = useRef(grids)
+  const [transparent, setTransparent] = useState(false)
+  const transparentRef = useRef(transparent)
   const previewRef = useRef<Stroke | null>(null)
   const [draws, setDraws] = useState<Draw[]>(() => loadList(DRAWS_KEY, isDraw, MAX_DRAWS))
   // New keys continue after the restored ones, so the feed and bubbles see them as newer.
@@ -209,7 +215,7 @@ export default function App({
     const v = viewRef.current
     const { gridSize, tileSize } = cacheRef.current
     const g = gridsRef.current
-    cacheRef.current.draw(ctx, v, canvas.width, canvas.height)
+    cacheRef.current.draw(ctx, v, canvas.width, canvas.height, { transparent: transparentRef.current })
     for (const p of queueRef.current) fillCells(ctx, v, p.cells, p.color, BUFFERED_ALPHA)
     if (previewRef.current) fillCells(ctx, v, previewRef.current.cells, previewRef.current.color, PREVIEW_ALPHA)
     if (g.pixels) drawGridLines(ctx, v, canvas.width, canvas.height, gridSize)
@@ -290,6 +296,11 @@ export default function App({
     gridsRef.current = grids
     schedule()
   }, [grids, schedule])
+
+  useEffect(() => {
+    transparentRef.current = transparent
+    schedule()
+  }, [transparent, schedule])
 
   useEffect(() => {
     targetRef.current = targetId
@@ -397,8 +408,10 @@ export default function App({
       setDims({ width: canvas.width, height: canvas.height })
     }
     resize()
-    // Starts the grid's corner just right of the Discord panel (a third of the width) instead of under it.
-    if (canvas.width > 0 && !restoredView) setView((v) => ({ ...v, x: -(canvas.width / 3 + 24) / v.scale, y: -24 / v.scale }))
+    // Starts the grid's corner just right of the Discord panel (a third of the width) instead of under it;
+    // on phones the panel covers the whole width, so there is nothing to clear.
+    const left = canvas.width > MOBILE_MAX_WIDTH ? canvas.width / 3 + 24 : 24
+    if (canvas.width > 0 && !restoredView) setView((v) => ({ ...v, x: -left / v.scale, y: -24 / v.scale }))
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [])
@@ -572,13 +585,46 @@ export default function App({
 
   const onPointerDown = (e: PointerEvent) => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    // A second finger turns the gesture into a pinch: lifting must not draw.
+    if (touches.current.size > 1 && pointer.current) {
+      pointer.current.moved = true
+      return
+    }
     pointer.current = { sx: e.clientX, sy: e.clientY, moved: false, cell: toCell(e.clientX, e.clientY) }
   }
 
+  // Zooms by the change in finger spread around their midpoint, and pans with the midpoint.
+  const pinch = (id: number, x: number, y: number) => {
+    const [a, b] = [...touches.current.entries()]
+    const before = [a[1], b[1]]
+    touches.current.set(id, { x, y })
+    const after = [touches.current.get(a[0])!, touches.current.get(b[0])!]
+    const spread = (p: { x: number; y: number }[]) => Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)
+    const r = canvasRef.current!.getBoundingClientRect()
+    const mid = (p: { x: number; y: number }[]) => ({ x: (p[0].x + p[1].x) / 2 - r.left, y: (p[0].y + p[1].y) / 2 - r.top })
+    const d0 = spread(before)
+    const factor = d0 > 0 ? spread(after) / d0 : 1
+    const m0 = mid(before)
+    const m1 = mid(after)
+    setView((v) => {
+      const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor))
+      return { scale, x: m0.x / v.scale + v.x - m1.x / scale, y: m0.y / v.scale + v.y - m1.y / scale }
+    })
+  }
+
   const onPointerMove = (e: PointerEvent) => {
-    const cell = toCell(e.clientX, e.clientY)
-    const inGrid = cell.x >= 0 && cell.y >= 0 && cell.x < config.size && cell.y < config.size
-    setHover((prev) => (!inGrid ? null : prev?.x === cell.x && prev.y === cell.y ? prev : cell))
+    // A finger has no hover: a preview would stay stuck where it last touched.
+    if (e.pointerType !== 'touch') {
+      const cell = toCell(e.clientX, e.clientY)
+      const inGrid = cell.x >= 0 && cell.y >= 0 && cell.x < config.size && cell.y < config.size
+      setHover((prev) => (!inGrid ? null : prev?.x === cell.x && prev.y === cell.y ? prev : cell))
+    }
+    if (touches.current.size > 1 && touches.current.has(e.pointerId)) {
+      pinch(e.pointerId, e.clientX, e.clientY)
+      return
+    }
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const p = pointer.current
     if (!p) return
     const dx = e.clientX - p.sx
@@ -661,6 +707,12 @@ export default function App({
       return
     }
     if (!cells.length) return
+    // A brush bigger than a whole window could never be drawn in one go, whatever is left of it.
+    const cap = quota?.limit ?? DEFAULT_LIMIT
+    if (cells.length > cap) {
+      setError(`Brush too big: ${cells.length} px, the limit is ${cap} px per minute (turn on Buffer to queue it)`)
+      return
+    }
     if (paused) {
       setError('Drawing is paused')
       return
@@ -670,8 +722,8 @@ export default function App({
       setError(`${DRAW_ERRORS[429]} (retry in ${Math.ceil((quota!.resetAt - clock()) / 1000)}s)`)
       return
     }
-    // Without Buffer a brush is all or nothing. The quota is unknown until the first draw replies.
-    let left = quota ? remainingAt(quota, clock()) : Infinity
+    // Without Buffer a brush is all or nothing. Until the first draw replies, the backend default is assumed.
+    let left = remainingAt(quota, clock())
     if (cells.length > left) {
       setError(`Brush too big: ${cells.length} px, ${left} left this minute (turn on Buffer to queue it)`)
       return
@@ -733,7 +785,19 @@ export default function App({
   }, [queue, quota, paused, token, sending, drainRetryAt, drainWake, apiBase, drawGapMs])
 
 
+  // The finger left after a pinch pans on from where it is, instead of jumping.
+  const releasePointer = (id: number) => {
+    touches.current.delete(id)
+    const rest = [...touches.current.values()][0]
+    if (rest && pointer.current) {
+      pointer.current.sx = rest.x
+      pointer.current.sy = rest.y
+    }
+    return Boolean(rest)
+  }
+
   const onPointerUp = (e: PointerEvent) => {
+    if (releasePointer(e.pointerId)) return
     const p = pointer.current
     pointer.current = null
     if (!p || p.moved) return
@@ -787,6 +851,9 @@ export default function App({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={(e) => {
+          if (!releasePointer(e.pointerId)) pointer.current = null
+        }}
         onPointerLeave={() => setHover(null)}
       />
 
@@ -837,14 +904,22 @@ export default function App({
         onCloseInfo={() => setInfo(null)}
         grids={grids}
         onGrids={setGrids}
+        transparent={transparent}
+        onTransparent={setTransparent}
       />
 
       {(paused || error || queue.length > 0) && (
         <div className="toasts">
           {queue.length > 0 && (
-            <output className="toast toast-buffer" aria-label="Buffered pixels">
-              {countCells(queue)} px buffered
-            </output>
+            <button
+              type="button"
+              className="toast toast-buffer"
+              aria-label="Buffered pixels"
+              title="Click to clear the buffer"
+              onClick={() => setQueue([])}
+            >
+              {countCells(queue)} px buffered <span aria-hidden="true">✕</span>
+            </button>
           )}
           {paused && (
             <output className="toast">
@@ -883,6 +958,7 @@ export default function App({
         width={dims.width}
         height={dims.height}
         gridSize={config.size}
+        transparent={transparent}
         onCenter={(x, y) => setView((v) => ({ ...v, x: x - dims.width / v.scale / 2, y: y - dims.height / v.scale / 2 }))}
       >
         <output className="readout" aria-label="Cursor and zoom">

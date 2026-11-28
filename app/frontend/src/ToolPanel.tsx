@@ -27,6 +27,8 @@ export function ToolPanel({
   onCloseInfo,
   grids,
   onGrids,
+  transparent,
+  onTransparent,
   buffered,
   onBuffered,
   image,
@@ -45,6 +47,8 @@ export function ToolPanel({
   onCloseInfo: () => void
   grids: Grids
   onGrids: (grids: Grids) => void
+  transparent: boolean
+  onTransparent: (on: boolean) => void
   buffered: boolean
   onBuffered: (on: boolean) => void
   image: ImageTool
@@ -191,7 +195,15 @@ export function ToolPanel({
         </section>
       )}
 
-      <fieldset className="grids">
+      <fieldset className="toggles unpainted" title="Uncheck to show never-painted pixels as transparent">
+        <legend className="dev-title">Unpainted</legend>
+        <label className="check">
+          <input type="checkbox" checked={!transparent} onChange={(e) => onTransparent(!e.target.checked)} />
+          White
+        </label>
+      </fieldset>
+
+      <fieldset className="toggles grids">
         <legend className="dev-title">Grids</legend>
         {(Object.keys(GRID_LABELS) as (keyof Grids)[]).map((k) => (
           <label key={k} className="check">

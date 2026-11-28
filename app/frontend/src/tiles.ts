@@ -33,7 +33,7 @@ export class TileCache {
     canvas.width = this.tileSize
     canvas.height = this.tileSize
     const tile = { canvas, ctx: canvas.getContext('2d'), meta: new Map(), gen: this.gen, seen: this.clock }
-    this.blank(tx, ty, tile)
+    this.blank(tile)
     this.tiles.set(`${tx},${ty}`, tile)
     return this.gen
   }
@@ -65,11 +65,10 @@ export class TileCache {
   // In-flight tile fetches started before the clear are discarded by the generation bump.
   clear() {
     this.gen++
-    for (const [key, tile] of this.tiles) {
-      const [tx, ty] = key.split(',').map(Number)
+    for (const tile of this.tiles.values()) {
       tile.meta.clear()
       tile.gen = this.gen
-      this.blank(tx, ty, tile)
+      this.blank(tile)
     }
   }
 
@@ -102,16 +101,26 @@ export class TileCache {
     return out
   }
 
-  draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number) {
+  // Tiles only hold painted pixels: `transparent` leaves never-painted ones showing the page behind.
+  draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, { transparent = false } = {}) {
     this.clock++
     const s = view.scale
     ctx.clearRect(0, 0, width, height)
-    // The grid is a white sheet with a soft shadow so its edges stand out from the page.
+    const edge = this.gridSize * s
     ctx.save()
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'
-    ctx.shadowBlur = 24
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(-view.x * s, -view.y * s, this.gridSize * s, this.gridSize * s)
+    if (transparent) {
+      // Without the sheet, a dashed frame is what still shows where the grid ends.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
+      ctx.lineWidth = 1
+      ctx.setLineDash?.([6, 4])
+      ctx.strokeRect(-view.x * s - 0.5, -view.y * s - 0.5, edge + 1, edge + 1)
+    } else {
+      // The grid is a white sheet with a soft shadow so its edges stand out from the page.
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'
+      ctx.shadowBlur = 24
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(-view.x * s, -view.y * s, edge, edge)
+    }
     ctx.restore()
     ctx.imageSmoothingEnabled = false
     const t = this.tileSize
@@ -143,13 +152,9 @@ export class TileCache {
     tile.ctx.fillRect(p.x % this.tileSize, p.y % this.tileSize, 1, 1)
   }
 
-  // The last row/column of tiles overhangs the grid; only the in-grid part is white.
-  private blank(tx: number, ty: number, tile: Tile) {
-    if (!tile.ctx) return
-    const t = this.tileSize
-    tile.ctx.clearRect(0, 0, t, t)
-    tile.ctx.fillStyle = '#ffffff'
-    tile.ctx.fillRect(0, 0, Math.min(t, this.gridSize - tx * t), Math.min(t, this.gridSize - ty * t))
+  // Left clear: draw() puts the white sheet under the tiles unless unpainted pixels are transparent.
+  private blank(tile: Tile) {
+    tile.ctx?.clearRect(0, 0, this.tileSize, this.tileSize)
   }
 }
 

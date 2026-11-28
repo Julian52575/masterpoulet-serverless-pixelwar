@@ -550,23 +550,29 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Discord' })).toBeInTheDocument()
   })
 
-  it('turns the hidden panel into a stats button with the quota and a rate-limit countdown', async () => {
+  it('turns the hidden panel into a stats button with the quota and a countdown to its reset', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 20, remaining: 19, reset_in_ms: 30000 } }
     const { click } = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
     expect(screen.getByLabelText('Pixels left')).toHaveTextContent('20/20 px')
 
+    // No quota window is known before the first draw.
+    expect(screen.queryByLabelText('Quota reset countdown')).toBeNull()
     click()
     await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('19/20 px'))
-    expect(screen.queryByLabelText('Rate limit countdown')).toBeNull()
+    // The window started with that draw: its reset shows while pixels are left, without the limited style.
+    const running = await screen.findByLabelText('Quota reset countdown')
+    expect(Number(running.textContent!.slice(0, 2))).toBeLessThanOrEqual(30)
+    expect(screen.getByRole('button', { name: 'Show Discord panel' })).not.toHaveClass('limited')
 
     replies['/api/pixels'] = { status: 429, headers: { 'Retry-After': '42' }, body: { limit: 20, retry_after: 42, reset_in_ms: 41250 } }
     click()
-    const countdown = await screen.findByLabelText('Rate limit countdown')
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('0/20 px'))
+    const countdown = screen.getByLabelText('Quota reset countdown')
     expect(countdown.textContent).toMatch(/^\d{2}:\d{3}:\d{3}$/)
     expect(Number(countdown.textContent!.slice(0, 2))).toBeLessThanOrEqual(41)
-    expect(screen.getByLabelText('Pixels left')).toHaveTextContent('0/20 px')
+    expect(screen.getByRole('button', { name: 'Show Discord panel' })).toHaveClass('limited')
 
     // Limited: the next click is refused without a request.
     click()

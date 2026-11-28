@@ -8,7 +8,8 @@ const frame = (cb: () => void) =>
 const cancelFrame = (id: number) =>
   typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : window.clearTimeout(id)
 
-// Stands in for the hidden Discord panel: avatar, pixels left this minute, and a countdown while rate limited.
+// Stands in for the hidden Discord panel: avatar, pixels left, and the time until the quota refills.
+// The window starts at the first draw, not when the quota runs out, so the countdown always shows.
 // While following a player (`target`), it shows their picture with a target mark under it.
 export function StatsButton({
   profile,
@@ -23,23 +24,19 @@ export function StatsButton({
 }) {
   const [now, setNow] = useState(clock)
   const limited = isLimited(quota, now)
+  const counting = Boolean(quota && now < quota.resetAt)
 
-  // Ticks every frame only while a countdown runs, then once more to show the refilled quota.
+  // Ticks every frame while the window runs, and once past its end to show the refilled quota.
   useEffect(() => {
-    if (!quota || clock() >= quota.resetAt) return
+    if (!quota) return
     let raf = 0
-    let timer = 0
     const tick = () => {
       const t = clock()
       setNow(t)
-      if (t < quota.resetAt && quota.remaining === 0) raf = frame(tick)
+      if (t < quota.resetAt) raf = frame(tick)
     }
-    if (quota.remaining === 0) raf = frame(tick)
-    else timer = window.setTimeout(tick, quota.resetAt - clock())
-    return () => {
-      cancelFrame(raf)
-      window.clearTimeout(timer)
-    }
+    raf = frame(tick)
+    return () => cancelFrame(raf)
   }, [quota])
 
   const left = remainingAt(quota, now)
@@ -60,8 +57,8 @@ export function StatsButton({
           {left}
           <span className="stats-limit">/{quota?.limit ?? left} px</span>
         </span>
-        {limited && (
-          <output className="stats-countdown" aria-label="Rate limit countdown">
+        {counting && (
+          <output className="stats-countdown" aria-label="Quota reset countdown">
             {formatCountdown(quota!.resetAt - now)}
           </output>
         )}

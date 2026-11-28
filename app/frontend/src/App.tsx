@@ -150,7 +150,8 @@ export default function App({
   const viewRef = useRef(view)
   const [dims, setDims] = useState({ width: 0, height: 0 })
   const frame = useRef(0)
-  const pointer = useRef<{ sx: number; sy: number; moved: boolean } | null>(null)
+  // `cell` is where the press started: a click draws there even if the cursor drifted before release.
+  const pointer = useRef<{ sx: number; sy: number; moved: boolean; cell: { x: number; y: number } } | null>(null)
 
   const [mode, setMode] = useState<Mode>('draw')
   const [color, setColor] = useState(DEFAULT_CONFIG.palette.red)
@@ -508,7 +509,7 @@ export default function App({
 
   const onPointerDown = (e: PointerEvent) => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    pointer.current = { sx: e.clientX, sy: e.clientY, moved: false }
+    pointer.current = { sx: e.clientX, sy: e.clientY, moved: false, cell: toCell(e.clientX, e.clientY) }
   }
 
   const onPointerMove = (e: PointerEvent) => {
@@ -660,7 +661,7 @@ export default function App({
     const p = pointer.current
     pointer.current = null
     if (!p || p.moved) return
-    const { x, y } = toCell(e.clientX, e.clientY)
+    const { x, y } = p.cell
     if (x < 0 || y < 0 || x >= config.size || y >= config.size) return
     if (mode === 'select' || e.shiftKey) {
       setMode('select')

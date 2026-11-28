@@ -787,13 +787,21 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('API gateway'), { target: { value: 'https://gw.example.dev/' } })
     click()
     await waitFor(() => expect(calls('https://gw.example.dev/api/pixels')).toHaveLength(1))
-    expect(localStorage.getItem('pixelwar_api_base')).toBe('https://gw.example.dev/')
+    expect(localStorage.getItem('pixelwar_api_base')).toBe('https://gw.example.dev')
 
     unmount()
     sessionStorage.clear()
     await setup()
-    expect(screen.getByLabelText('API gateway')).toHaveValue('https://gw.example.dev/')
+    expect(screen.getByLabelText('API gateway')).toHaveValue('https://gw.example.dev')
     expect(screen.getByRole('button', { name: /login with discord/i })).toHaveAttribute('href', 'https://gw.example.dev/api/auth/login')
+  })
+
+  it('ignores a non-http API base and keeps the last valid one stored', async () => {
+    localStorage.setItem('pixelwar_api_base', 'https://gw.example.dev')
+    await setup()
+    fireEvent.change(screen.getByLabelText('API gateway'), { target: { value: 'javascript:alert(1)' } })
+    expect(localStorage.getItem('pixelwar_api_base')).toBe('https://gw.example.dev')
+    expect(screen.getByRole('button', { name: /login with discord/i })).toHaveAttribute('href', '/api/auth/login')
   })
 
   it('offers the prod Firestore switch only when prod is configured', async () => {

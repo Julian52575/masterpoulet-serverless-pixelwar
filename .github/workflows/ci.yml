@@ -417,9 +417,6 @@ jobs:
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      PROXY: http://127.0.0.1:8000
-      DASHBOARD: http://127.0.0.1:8080
     steps:
       - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
@@ -429,7 +426,12 @@ jobs:
           persist-credentials: false
 
       - name: Load .env
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # Follow the ports .env publishes instead of hardcoding them.
+          set -a; . ./.env; set +a
+          echo "PROXY=http://127.0.0.1:${PROXY_PORT}" >> "$GITHUB_ENV"
+          echo "DASHBOARD=http://127.0.0.1:${PROXY_DASHBOARD_PORT}" >> "$GITHUB_ENV"
 
       - name: Build the images
         run: docker compose build

@@ -12,7 +12,7 @@ Code every Pixelwar function uses, kept in one place instead of one copy per fun
 
 Each function declares `"@pixelwar/shared": "file:../../shared"` and has an `.npmrc` with `install-links=true`: npm installs the package as a copy, and its dependencies are locked in the function's own `package-lock.json`.
 
-Because it is a copy, **run `npm install` in a function after changing this package**, or its tests keep using the old version. CI always installs fresh.
+Because it is a copy, a change here does not reach the functions by itself: `npm install` keeps the installed copy as long as the version number is the same. **After changing this package, run `python3 app/functions/sync_shared.py`** (or `... sync_shared.py draw-pixel` for one function, `--dry-run` to preview). It removes each function's copy and runs `npm install`, which copies the package again and updates the function's lockfile if the package's dependencies changed; commit those lockfiles. CI and the image builds use `npm ci`, which always installs fresh.
 
 ## Deployment
 

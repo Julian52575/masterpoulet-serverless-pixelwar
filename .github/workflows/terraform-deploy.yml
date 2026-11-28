@@ -25,15 +25,17 @@ on:
     tags: ["[0-9]+.[0-9]+.[0-9]+"] # release-please tags, e.g. 1.0.0
 permissions:
   contents: read
-  id-token: write # needed by the called workflow
 run-name: "Terraform ${{ inputs.mode || 'apply' }} ${{ inputs.environment || 'both' }} @ ${{ inputs.ref || github.ref_name }}"
 # Serial order: foundation, functions, frontend per environment, dev before prod.
 # !cancelled() keeps later legs running after a failure; the env conditions skip unselected ones.
+# No secrets: inherit: the called job reads the Discord secrets from its dev/prod environment.
 jobs:
   dev-foundation:
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: foundation
       env: dev
@@ -44,8 +46,10 @@ jobs:
   dev-functions:
     needs: dev-foundation
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: serverless/functions
       env: dev
@@ -57,8 +61,10 @@ jobs:
   dev-frontend:
     needs: dev-functions
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: frontend
       env: dev
@@ -70,8 +76,10 @@ jobs:
   prod-foundation:
     needs: dev-frontend
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: foundation
       env: prod
@@ -82,8 +90,10 @@ jobs:
   prod-functions:
     needs: prod-foundation
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: serverless/functions
       env: prod
@@ -95,8 +105,10 @@ jobs:
   prod-frontend:
     needs: prod-functions
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
-    uses: ./.github/workflows/terraform-root.yml
-    secrets: inherit
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
     with:
       root: frontend
       env: prod

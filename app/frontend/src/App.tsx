@@ -40,12 +40,26 @@ const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE ?? ''
 // Dev servers only: lets the local frontend target another gateway, e.g. prod.
 const API_BASE_EDITABLE = import.meta.env.DEV
 const API_BASE_KEY = 'pixelwar_api_base'
-const normalizeBase = (base: string) => base.trim().replace(/\/+$/, '')
+// '' (same origin) or an http(s) URL rebuilt from its parts; null for anything else, so typed or
+// stored text never reaches fetch or storage as is.
+const parseApiBase = (base: string): string | null => {
+  const trimmed = base.trim()
+  if (!trimmed) return ''
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+const normalizeBase = (base: string) => parseApiBase(base) ?? DEFAULT_API_BASE
 
 function storedApiBase() {
   if (!API_BASE_EDITABLE) return DEFAULT_API_BASE
   try {
-    return localStorage.getItem(API_BASE_KEY) ?? DEFAULT_API_BASE
+    const stored = localStorage.getItem(API_BASE_KEY)
+    return stored === null ? DEFAULT_API_BASE : (parseApiBase(stored) ?? DEFAULT_API_BASE)
   } catch {
     return DEFAULT_API_BASE
   }
@@ -668,8 +682,10 @@ export default function App({
 
   const changeApiBase = (value: string) => {
     setApiBaseInput(value)
+    const safe = parseApiBase(value)
+    if (safe === null) return // half-typed URL: keep the last valid one stored
     try {
-      localStorage.setItem(API_BASE_KEY, value)
+      localStorage.setItem(API_BASE_KEY, safe)
     } catch {
       // Storage blocked: the value just lasts for this page.
     }

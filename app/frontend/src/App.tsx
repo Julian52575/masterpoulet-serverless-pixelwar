@@ -33,6 +33,7 @@ import { loadView, saveView } from './view'
 import { Scrollbar } from './Scrollbar'
 import { DrawBubbles } from './DrawBubbles'
 import { drawMinimap, loadCorners, Minimap } from './Minimap'
+import { playerAvatar, playerId, recordDraws, withSelf, type Player } from './players'
 
 type Config = { size: number; tile: number; maxBrush: number; palette: Record<string, string> }
 
@@ -185,6 +186,10 @@ export default function App({
   const [drainRetryAt, setDrainRetryAt] = useState(0)
   const [drainWake, setDrainWake] = useState(0)
   const [discordOpen, setDiscordOpen] = useState(true)
+  const [players, setPlayers] = useState<Player[]>([])
+  // Read by the strip listeners, which outlive renders.
+  const [targetId, setTargetId] = useState<string | null>(null)
+  const targetRef = useRef(targetId)
 
   const lastClearedAt = useRef<number | null>(null)
   const stripSubs = useRef<Map<string, { unsub: () => void; timer?: number }>>(new Map())
@@ -218,6 +223,13 @@ export default function App({
         tileSize,
         (tx, ty) => cacheRef.current.get(tx * tileSize, ty * tileSize)?.color ?? cornersRef.current.get(`${tx},${ty}`),
       )
+  }, [])
+
+  // Follows the targeted player: only their latest pixel of a batch, so a brush does not shake the view.
+  const centerOn = useCallback((x: number, y: number) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    setView((v) => ({ ...v, x: x + 0.5 - canvas.width / v.scale / 2, y: y + 0.5 - canvas.height / v.scale / 2 }))
   }, [])
 
   // Bursts of deltas are coalesced into one repaint per frame.
@@ -276,6 +288,10 @@ export default function App({
     gridsRef.current = grids
     schedule()
   }, [grids, schedule])
+
+  useEffect(() => {
+    targetRef.current = targetId
+  }, [targetId])
 
   useEffect(() => {
     queueRef.current = queue
@@ -483,7 +499,12 @@ export default function App({
             if (primed) fresh.push({ ...pixel, key: ++drawKey.current })
           }
           primed = true
-          if (fresh.length) setDraws((prev) => [...fresh.reverse(), ...prev].slice(0, MAX_DRAWS))
+          if (fresh.length) {
+            setPlayers((prev) => recordDraws(prev, fresh))
+            const hit = [...fresh].reverse().find((d) => playerId(d) === targetRef.current)
+            if (hit) centerOn(hit.x, hit.y)
+            setDraws((prev) => [...fresh.reverse(), ...prev].slice(0, MAX_DRAWS))
+          }
           schedule()
         },
         (err) => {
@@ -507,7 +528,7 @@ export default function App({
     }
     cache.evict()
     schedule()
-  }, [view, dims, cache, db, schedule, dropSub, retryLater, retryTick, config.tile])
+  }, [view, dims, cache, db, schedule, dropSub, retryLater, retryTick, config.tile, centerOn])
 
   useEffect(() => {
     const subs = stripSubs.current
@@ -519,6 +540,9 @@ export default function App({
       subs.clear()
     }
   }, [])
+
+  const listed = useMemo(() => withSelf(players, profile), [players, profile])
+  const target = listed.find((p) => p.id === targetId)
 
   const toCell = (clientX: number, clientY: number) => {
     const r = canvasRef.current!.getBoundingClientRect()
@@ -761,6 +785,9 @@ export default function App({
           onHide={() => setDiscordOpen(false)}
           onToken={applyToken}
           draws={draws}
+          players={listed}
+          targetId={targetId}
+          onTarget={setTargetId}
           dev={{
             apiBase: API_BASE_EDITABLE ? { value: apiBaseInput, onChange: changeApiBase } : undefined,
             prodFirestore: firestore.prodAvailable
@@ -770,7 +797,12 @@ export default function App({
           }}
         />
       ) : (
-        <StatsButton profile={profile} quota={quota} onOpen={() => setDiscordOpen(true)} />
+        <StatsButton
+          profile={profile}
+          quota={quota}
+          onOpen={() => setDiscordOpen(true)}
+          target={target ? { name: target.name, avatarUrl: playerAvatar(target.id, profile) } : null}
+        />
       )}
 
       <ToolPanel

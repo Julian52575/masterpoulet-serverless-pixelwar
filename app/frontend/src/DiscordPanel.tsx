@@ -1,8 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Profile } from './discord'
 import { DrawFeed, type Draw } from './DrawFeed'
+import { PlayerList } from './PlayerList'
+import type { Player } from './players'
 
 const TOKEN_COMMAND = "sessionStorage.getItem('pixelwar_token')"
+
+const TABS = ['profile', 'draws', 'players'] as const
 
 export type DevOptions = {
   apiBase?: { value: string; onChange: (value: string) => void }
@@ -18,6 +22,9 @@ export function DiscordPanel({
   onHide,
   onToken,
   draws,
+  players,
+  targetId,
+  onTarget,
   dev,
 }: {
   loginHref: string
@@ -27,9 +34,13 @@ export function DiscordPanel({
   onHide: () => void
   onToken: (token: string) => void
   draws: Draw[]
+  players: Player[]
+  targetId: string | null
+  onTarget: (id: string | null) => void
   dev: DevOptions
 }) {
-  const [tab, setTab] = useState<'profile' | 'draws'>('profile')
+  const [tab, setTab] = useState<(typeof TABS)[number]>('profile')
+  const label = { profile: 'Profile', draws: `Draws${draws.length ? ` (${draws.length})` : ''}`, players: `Players${players.length ? ` (${players.length})` : ''}` }
   return (
     <aside className="panel discord" aria-label="Discord">
       <header className="discord-head">
@@ -42,7 +53,7 @@ export function DiscordPanel({
       </header>
 
       <div className="tabs" role="tablist" aria-label="Discord views">
-        {(['profile', 'draws'] as const).map((t) => (
+        {TABS.map((t) => (
           <button
             key={t}
             type="button"
@@ -51,13 +62,15 @@ export function DiscordPanel({
             className={tab === t ? 'tab active' : 'tab'}
             onClick={() => setTab(t)}
           >
-            {t === 'profile' ? 'Profile' : `Draws${draws.length ? ` (${draws.length})` : ''}`}
+            {label[t]}
           </button>
         ))}
       </div>
 
       {tab === 'draws' ? (
         <DrawFeed draws={draws} profile={profile} />
+      ) : tab === 'players' ? (
+        <PlayerList players={players} profile={profile} targetId={targetId} onTarget={onTarget} />
       ) : loggedIn ? (
         <section className="profile">
           <Avatar profile={profile} size={96} />

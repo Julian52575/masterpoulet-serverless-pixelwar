@@ -9,7 +9,18 @@ const cancelFrame = (id: number) =>
   typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : window.clearTimeout(id)
 
 // Stands in for the hidden Discord panel: avatar, pixels left this minute, and a countdown while rate limited.
-export function StatsButton({ profile, quota, onOpen }: { profile: Profile | null; quota: Quota | null; onOpen: () => void }) {
+// While following a player (`target`), it shows their picture with a target mark under it.
+export function StatsButton({
+  profile,
+  quota,
+  onOpen,
+  target = null,
+}: {
+  profile: Profile | null
+  quota: Quota | null
+  onOpen: () => void
+  target?: { name: string; avatarUrl: string | null } | null
+}) {
   const [now, setNow] = useState(clock)
   const limited = isLimited(quota, now)
 
@@ -34,7 +45,16 @@ export function StatsButton({ profile, quota, onOpen }: { profile: Profile | nul
   const left = remainingAt(quota, now)
   return (
     <button type="button" className={limited ? 'stats limited' : 'stats'} aria-label="Show Discord panel" onClick={onOpen}>
-      <Avatar profile={profile} size={40} />
+      {target ? (
+        <span className="stats-target">
+          <Avatar profile={target.avatarUrl ? { id: '', username: target.name, avatarUrl: target.avatarUrl } : null} size={40} />
+          <span className="target-mark" role="img" aria-label={`Targeting ${target.name}`}>
+            ⌖
+          </span>
+        </span>
+      ) : (
+        <Avatar profile={profile} size={40} />
+      )}
       <span className="stats-text">
         <span className="stats-left" aria-label="Pixels left">
           {left}

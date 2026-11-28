@@ -70,7 +70,7 @@ flowchart LR
     %% web-proxy/handler.js (status codes, CORS headers), web-proxy/draws.js (routes, body), web-proxy/auth.js (/users/@me, 5 min cache),
     %% web-proxy/quota.js (pause/quota reads), web-proxy/publisher.js (web.draw event + attributes)
     %% ---------- Web: draw ----------
-    WEB -->|"POST /api/pixels {x,y,color}<br/>POST /api/brush {x,y,color,size}<br/>Authorization: Bearer; X-Correlation-Id"| GW
+    WEB -->|"POST /api/pixels {x,y,color}<br/>Authorization: Bearer; X-Correlation-Id"| GW
     GW --> WP
     WP -->|"GET /users/@me (token check, cached 5 min)"| DISCORD
     WP -->|"web.draw event"| T_DRAW

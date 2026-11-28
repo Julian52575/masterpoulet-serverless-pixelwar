@@ -237,7 +237,7 @@ Run `just` to see all available command and their summary.
 ```
 browser ──► proxy (Traefik :8000) ──┬──► frontend (Vite, :3000)
                                     ├──► web-auth (/api/auth)
-                                    └──► web-proxy (/api/pixels, /api/brush) ──► Pub/Sub ──► draw-pixel ──► Firestore
+                                    └──► web-proxy (/api/pixels) ──► Pub/Sub ──► draw-pixel ──► Firestore
 ```
 
 The local Compose stack runs the complete frontend and serverless backend architecture locally:

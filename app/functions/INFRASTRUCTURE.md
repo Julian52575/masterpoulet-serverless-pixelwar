@@ -187,11 +187,10 @@ One API Gateway (OpenAPI 2.0 config). Each route calls its function with `x-goog
 | `GET /api/auth/login` | web-auth | the answer is a `302` with `Set-Cookie`: pass both through |
 | `GET /api/auth/callback` | web-auth | forward the query string (`code`, `state`) and the `Cookie` header |
 | `POST /api/pixels` | web-proxy | the browser's `Authorization` header must reach the function (see below) |
-| `POST /api/brush` | web-proxy | same |
 
 With `jwt_audience`, the gateway puts **its own** Google ID token in `Authorization` and moves the browser's header to `X-Forwarded-Authorization`. web-proxy reads `X-Forwarded-Authorization` first and falls back to `Authorization`, so this works as is; do not strip that header.
 
-No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` and `/api/brush` is advised: each new token costs one call to Discord.
+No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` is advised: each new token costs one call to Discord.
 
 CORS: the website (Firebase Hosting) is served from another origin than the gateway. The OpenAPI config sets `allowCors: true` and declares `OPTIONS` on every path, so the gateway answers preflights; `web-proxy` also adds `access-control-*` headers (any origin, since the API uses a bearer token and no cookies).
 

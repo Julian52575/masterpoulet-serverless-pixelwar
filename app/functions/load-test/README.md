@@ -17,8 +17,6 @@ PIXELWAR_TOKENS="<token>" node burst.js --url https://<gateway host>/api --reque
 | `--requests` | `200` | Number of draws to send |
 | `--concurrency` | `20` | Draws in flight at the same time |
 | `--rate` | `0` (no limit) | Maximum draws started per second, for a steady load instead of a burst |
-| `--route` | `pixel` | `pixel` (`POST /pixels`) or `brush` (`POST /brush`) |
-| `--size` | `4` | Brush size, 1 to 16 (a brush of 16 is 256 pixels in one request) |
 | `--x`, `--y` | `0`, `0` | Top-left corner of the drawing zone |
 | `--width` | `256` | Side of the square zone where the draws land (256 = one tile) |
 | `--timeout` | `10` | Seconds before a draw counts as `timeout` |
@@ -64,7 +62,7 @@ Each draw sends its own `X-Correlation-Id`: `load-<run id>-<number>`. web-proxy 
 
 A good demo:
 1. A steady load: `--rate 20 --requests 600` (30 seconds). The instances go up a little, and the queue stays near zero.
-2. Then a burst: `--concurrency 100 --requests 3000 --route brush --size 8`. The instances go up more, the queue grows then drains, and nothing ends in the dead-letter topic.
+2. Then a burst: `--concurrency 100 --requests 3000`. The instances go up more, the queue grows then drains, and nothing ends in the dead-letter topic.
 
 ## Tests
 

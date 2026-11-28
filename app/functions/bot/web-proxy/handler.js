@@ -79,7 +79,8 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
     }
     if (check.status === "rate_limited") {
       log.info("web draw refused: rate limited", { ...fields, limit: check.limit });
-      return answer(429, { error: "rate limited", limit: check.limit, retry_after: check.retryAfterSeconds }, correlationId, {
+      const body = { error: "rate limited", limit: check.limit, retry_after: check.retryAfterSeconds, reset_in_ms: check.resetInMs };
+      return answer(429, body, correlationId, {
         "retry-after": String(check.retryAfterSeconds)
       });
     }
@@ -104,7 +105,12 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
       return answer(500, { error: "failed to queue the draw" }, correlationId);
     }
 
-    return answer(202, { accepted: check.accepted }, correlationId);
+    // A relative reset time spares the browser from trusting its own clock.
+    return answer(
+      202,
+      { accepted: check.accepted, limit: check.limit, remaining: check.remaining, reset_in_ms: check.resetInMs },
+      correlationId
+    );
   };
 }
 

@@ -7,7 +7,7 @@ The website is the second entry point of Pixelwar, next to the Discord bot. The 
 - Discord OAuth2 login, minimal scopes, no user access token stored server side;
 - every frontend write authenticated and sent through **the same gateway and event pipeline** as the bot, with no direct writes to storage;
 - the same pause and rate limit for `/draw` and web draws;
-- chunked loading, pixel inspection (author and time), a brush with a configurable size;
+- chunked loading, pixel inspection (author and time), brushes (shapes the website turns into one `POST /api/pixels` per pixel);
 - real-time updates, with no polling.
 
 ## 1. Overview
@@ -48,25 +48,24 @@ Logging out is just forgetting the token. On a `401` from a draw, the token expi
 | Method and path | Body |
 |---|---|
 | `POST /api/pixels` | `{ "x": 10, "y": 20, "color": "#e50000" }` |
-| `POST /api/brush` | `{ "x": 10, "y": 20, "color": "red", "size": 4 }`, a square of `size` 1 to 16 around (x, y), clipped to the grid |
 
 Headers:
 - `Authorization: Bearer <token>` (required)
 - `Content-Type: application/json`
 - `X-Correlation-Id: <id>` (optional, 8 to 64 letters, digits, `-` or `_`; the server makes one otherwise and always sends it back in `x-correlation-id`). Show it in an error message so a user can report it: it finds every log of that draw.
 
-`x` and `y` are whole numbers from 0 to 9999. `color` is a palette name or a hex code `#rrggbb`. The body must be under 1 KB. **The author always comes from the token**: an `author` field in the body is ignored.
+`x` and `y` are whole numbers from 0 to 9999. `color` is a palette name or a hex code `#rrggbb`. The body must be under 1 KB. There is one pixel per request: a brush is the website sending one request per pixel of its shape. **The author always comes from the token**: an `author` field in the body is ignored.
 
 | Status | Meaning | What the website does |
 |---|---|---|
-| `202 { "accepted": n }` | queued; `n` pixels fit in the user's quota (a brush may be cut) | nothing: the pixels arrive through the listeners |
+| `202 { "accepted", "limit", "remaining", "reset_in_ms" }` | queued (`accepted` is 1); `remaining` pixels are left this minute, which ends in `reset_in_ms` | update the quota shown; the pixel arrives through the listeners |
 | `400 { "error" }` | invalid body | show the error |
 | `401` | no token, or Discord refuses it | ask to log in again |
 | `423` | drawing is paused | show the pause banner |
-| `429 { "limit", "retry_after" }` | quota used up for this minute (also a `Retry-After` header) | show a countdown |
+| `429 { "limit", "retry_after", "reset_in_ms" }` | quota used up for this minute (also a `Retry-After` header, in whole seconds) | show a countdown to `reset_in_ms` |
 | `503` | Discord could not be reached to check the token (`Retry-After: 5`) | retry later |
 
-`202` means "safely in the queue", not "on the canvas": `draw-pixel` writes it a moment later, and the listeners then show it. The quota (20 pixels per minute by default, changed with `/admin ratelimit`) is **shared with Discord**: it counts pixels, so a brush of size 4 uses 16.
+`202` means "safely in the queue", not "on the canvas": `draw-pixel` writes it a moment later, and the listeners then show it. The quota (20 pixels per minute by default, changed with `/admin ratelimit`) is **shared with Discord**: it counts pixels, so a 4×4 brush uses 16, one per request.
 
 ## 5. Reads and real time (Firestore)
 
@@ -106,7 +105,7 @@ Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at
 
 ## 6. The event `web-proxy` publishes
 
-One message per request on `draw-pixel`. A pixel is a 1×1 rectangle, so one type covers both routes:
+One message per request on `draw-pixel`, its pixel as a 1×1 rectangle:
 
 ```json
 {
@@ -114,7 +113,7 @@ One message per request on `draw-pixel`. A pixel is a 1×1 rectangle, so one typ
   "source": "web",
   "user_id": "123456789012345678",
   "username": "alice",
-  "rect": { "x0": 8, "y0": 18, "x1": 12, "y1": 22 },
+  "rect": { "x0": 10, "y0": 20, "x1": 11, "y1": 21 },
   "color": "#e50000",
   "request_id": "6f1c0d0e-4a51-4d2b-9a43-3c1f7d4a2b10",
   "requested_at": "2026-11-05T14:03:11.000Z",

@@ -72,11 +72,11 @@ function createWorker({ takeSnapshot, recordTrace = async () => {} }) {
     };
 
     const scheduled = event.type === SNAPSHOT_SCHEDULED;
-    // The same ids snapshot.js gives the snapshot, so snapshot-notifier completes the same record.
+    // The same ids snapshot.js gives the snapshot, so snapshot-notifier logs under the same request id.
     const requestId = scheduled ? `scheduled-${messageId}` : event.request_id ?? event.snapshot_id;
 
     return inSpan("snapshot-worker take snapshot", { kind: SpanKind.CONSUMER, parent: attributes, attributes: fields }, async (span) => {
-      // No proxy saw a scheduled run, so the worker opens its record, before the notifier can complete it.
+      // No proxy saw a scheduled run, so the worker logs its request part.
       if (scheduled) {
         await recordTrace(requestId, {
           source: "scheduler",

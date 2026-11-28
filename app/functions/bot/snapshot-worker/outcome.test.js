@@ -32,7 +32,7 @@ describe("snapshot-worker trace record", () => {
     assert.deepEqual(traces, []);
   });
 
-  test("a scheduled run opens its own record for the scheduler user before taking the snapshot", async () => {
+  test("a scheduled run logs its request part for the scheduler user before taking the snapshot", async () => {
     const order = [];
     const traces = [];
     const handle = createWorker({

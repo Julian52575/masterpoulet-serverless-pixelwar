@@ -60,6 +60,8 @@ Providing dev tools for local testing is encouraged, like `api-scripts/`, use py
 
 `nix develop` provides these, so CI checks can be run before pushing:
 
+The dev shell also exports `PUBSUB_EMULATOR_HOST` and `FIRESTORE_EMULATOR_HOST` (the local emulators, from `PUBSUB_PORT` / `FIRESTORE_PORT`), so Google client libraries run from it never reach the active gcloud project by accident. Set them empty, for example in `.env`, to reach real GCP.
+
 | Tool | Use it to |
 |---|---|
 | `just` | Run the project recipes (`just` lists them) |

@@ -57,33 +57,17 @@ The `request_id` is the Discord interaction id, a UUID made by web-proxy or web-
 
 The lines are routed to the **`pixelwar-traces`** log bucket, kept **7 days**, with Log Analytics enabled, and left out of `_Default` (see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md)). The metric `logging.googleapis.com/user/pixelwar/request_failures` counts failures by `service` and `reason` (for example `web-auth` + `discord_error`: logins Discord broke).
 
-**Browsing.** In Logs Explorer, pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, then filter `jsonPayload.request_id="<id>"`. To list requests, open **Log Analytics** and query the bucket's view (replace `PROJECT`):
+**Browsing.** Terraform defines shared saved queries (`infra/serverless/functions/logging.tf`), listed under **Saved** in Logs Explorer and Log Analytics:
 
-```sql
--- One row per request of the last day, latest first
-SELECT
-  JSON_VALUE(json_payload.request_id) AS request_id,
-  MIN(timestamp) AS first_seen,
-  ANY_VALUE(JSON_VALUE(json_payload.source)) AS source,
-  ANY_VALUE(JSON_VALUE(json_payload.request.user_id)) AS user_id,
-  ANY_VALUE(JSON_VALUE(json_payload.request.route)) AS route,
-  ANY_VALUE(JSON_VALUE(json_payload.request.command)) AS command,
-  ANY_VALUE(SAFE.INT64(json_payload.response.status)) AS status,
-  ARRAY_AGG(json_payload.outcome IGNORE NULLS ORDER BY timestamp DESC LIMIT 1)[SAFE_OFFSET(0)] AS outcome,
-  ANY_VALUE(trace) AS trace
-FROM `PROJECT.global.pixelwar-traces._AllLogs`
-WHERE timestamp > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)
-GROUP BY request_id
-ORDER BY first_seen DESC
-```
+| Saved query | Where | Shows |
+|---|---|---|
+| Pixelwar: trace records | Logs Explorer | every trace record line |
+| Pixelwar: failed requests | Logs Explorer | lines with `outcome.ok=false` |
+| Pixelwar: requests of the last day | Log Analytics | one row per request, latest first; after a retry the latest outcome wins |
+| Pixelwar: lines of one request | Log Analytics | every line of one request, in order: replace `<request id>` |
+| Pixelwar: failures by service and reason | Log Analytics | failed requests of the last 7 days, most frequent first |
 
-```sql
--- Every line of one request, in order
-SELECT timestamp, severity, JSON_VALUE(json_payload.service) AS service, json_payload
-FROM `PROJECT.global.pixelwar-traces._AllLogs`
-WHERE JSON_VALUE(json_payload.request_id) = "<request id>"
-ORDER BY timestamp
-```
+A Logs Explorer saved query does not keep its scope: first pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, since the lines are not in `_Default`. To follow one request there, filter `jsonPayload.request_id="<id>"`. The SQL lives in `infra/serverless/functions/queries/`.
 
 Access is plain Google Cloud IAM: who can read the bucket's view (for example `roles/logging.viewAccessor` on it) can browse the records.
 

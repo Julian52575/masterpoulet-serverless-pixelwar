@@ -144,7 +144,8 @@ The message is always the same: the worker takes the snapshot id and time from t
 - Log bucket **`pixelwar-traces`** (`global`, retention **7 days**, Log Analytics enabled).
 - Sink `pixelwar-traces` routing `jsonPayload.message="trace record"` to it, and the exclusion `pixelwar-traces-not-in-default` keeping those lines out of `_Default` (30 days).
 - Log-based metric `pixelwar/request_failures` (trace records with `outcome.ok=false`, labels `service` and `reason`).
-- The deployer needs `roles/logging.configWriter` (granted in `infra/bootstrap`). Readers need read access to the bucket's view, e.g. `roles/logging.viewAccessor`.
+- Shared saved queries (`google_logging_saved_query`): two Logs Explorer filters (all trace records, failures) and three Log Analytics queries from `queries/*.sql` (requests of the last day, lines of one request, failures by service and reason).
+- The deployer needs `roles/logging.configWriter` (granted in `infra/bootstrap`), plus the custom role `pixelwarSavedQueryWriter` (`logging.queries.share`, `*Shared`, `usePrivate`) for the saved queries: no predefined role short of `roles/logging.admin` can share them. Readers need read access to the bucket's view, e.g. `roles/logging.viewAccessor`.
 
 ## 8. Service accounts and IAM
 

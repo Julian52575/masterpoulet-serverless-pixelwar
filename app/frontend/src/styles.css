@@ -31,6 +31,15 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Pinch must not zoom the page: the panels stay put and only the canvas zooms. */
+  touch-action: none;
+}
+
+/* Logged out: everything but the Discord panel is softened, yet the canvas still pans and zooms. */
+.locked .stage,
+.locked .tools,
+.locked .readout {
+  filter: blur(2px);
 }
 
 /* Static: only the canvas moves on top of it. Oversized so the blur has no faded edges. */
@@ -69,6 +78,7 @@ body {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .discord {
@@ -141,16 +151,49 @@ body {
   filter: brightness(1.1);
 }
 
-.unhide {
+.stats {
   position: absolute;
   top: var(--gap);
   left: var(--gap);
-  padding: 3px;
-  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 14px 3px 3px;
+  border-radius: 999px;
   background: var(--panel-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 2px solid var(--discord);
-  line-height: 0;
   cursor: pointer;
+  text-align: left;
+}
+
+.stats.limited {
+  border-color: var(--danger);
+}
+
+.stats-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-left {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.stats-limit {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.stats-countdown {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--danger);
 }
 
 .dev {
@@ -248,6 +291,24 @@ body {
   gap: 6px;
 }
 
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.shape {
+  aspect-ratio: 1;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.shape[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 .swatch {
   aspect-ratio: 1;
   border-radius: 6px;
@@ -288,8 +349,81 @@ body {
   cursor: pointer;
 }
 
-.grid-toggle {
-  margin-top: auto;
+.grids {
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.grids legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--field-bg);
+}
+
+.tab {
+  flex: 1;
+  border: 0;
+  background: none;
+  font-weight: 600;
+}
+
+.tab.active {
+  background: var(--discord);
+}
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.feed-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--field-bg);
+}
+
+.feed-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.feed-author {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-swatch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.feed-empty {
+  text-align: center;
 }
 
 .info {
@@ -337,7 +471,8 @@ body {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
   pointer-events: none;
@@ -348,6 +483,12 @@ body {
   border-radius: 8px;
   background: var(--panel-bg);
   backdrop-filter: blur(8px);
+}
+
+.toast-buffer {
+  border: 1px solid var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .toast-error {

@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react'
+import type { Profile } from './discord'
+import { Avatar } from './DiscordPanel'
+import { clock, formatCountdown, isLimited, remainingAt, type Quota } from './quota'
+
+const frame = (cb: () => void) =>
+  typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : window.setTimeout(cb, 16)
+const cancelFrame = (id: number) =>
+  typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : window.clearTimeout(id)
+
+// Stands in for the hidden Discord panel: avatar, pixels left this minute, and a countdown while rate limited.
+export function StatsButton({ profile, quota, onOpen }: { profile: Profile | null; quota: Quota | null; onOpen: () => void }) {
+  const [now, setNow] = useState(clock)
+  const limited = isLimited(quota, now)
+
+  // Ticks every frame only while a countdown runs, then once more to show the refilled quota.
+  useEffect(() => {
+    if (!quota || clock() >= quota.resetAt) return
+    let raf = 0
+    let timer = 0
+    const tick = () => {
+      const t = clock()
+      setNow(t)
+      if (t < quota.resetAt && quota.remaining === 0) raf = frame(tick)
+    }
+    if (quota.remaining === 0) raf = frame(tick)
+    else timer = window.setTimeout(tick, quota.resetAt - clock())
+    return () => {
+      cancelFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [quota])
+
+  const left = remainingAt(quota, now)
+  return (
+    <button type="button" className={limited ? 'stats limited' : 'stats'} aria-label="Show Discord panel" onClick={onOpen}>
+      <Avatar profile={profile} size={40} />
+      <span className="stats-text">
+        <span className="stats-left" aria-label="Pixels left">
+          {left}
+          <span className="stats-limit">/{quota?.limit ?? left} px</span>
+        </span>
+        {limited && (
+          <output className="stats-countdown" aria-label="Rate limit countdown">
+            {formatCountdown(quota!.resetAt - now)}
+          </output>
+        )}
+      </span>
+    </button>
+  )
+}

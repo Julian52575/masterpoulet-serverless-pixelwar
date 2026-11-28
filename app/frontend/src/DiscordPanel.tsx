@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Profile } from './discord'
+import { DrawFeed, type Draw } from './DrawFeed'
 
 const TOKEN_COMMAND = "sessionStorage.getItem('pixelwar_token')"
 
@@ -16,6 +17,7 @@ export function DiscordPanel({
   onLogout,
   onHide,
   onToken,
+  draws,
   dev,
 }: {
   loginHref: string
@@ -24,8 +26,10 @@ export function DiscordPanel({
   onLogout: () => void
   onHide: () => void
   onToken: (token: string) => void
+  draws: Draw[]
   dev: DevOptions
 }) {
+  const [tab, setTab] = useState<'profile' | 'draws'>('profile')
   return (
     <aside className="panel discord" aria-label="Discord">
       <header className="discord-head">
@@ -37,7 +41,24 @@ export function DiscordPanel({
         )}
       </header>
 
-      {loggedIn ? (
+      <div className="tabs" role="tablist" aria-label="Discord views">
+        {(['profile', 'draws'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? 'tab active' : 'tab'}
+            onClick={() => setTab(t)}
+          >
+            {t === 'profile' ? 'Profile' : `Draws${draws.length ? ` (${draws.length})` : ''}`}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'draws' ? (
+        <DrawFeed draws={draws} profile={profile} />
+      ) : loggedIn ? (
         <section className="profile">
           <Avatar profile={profile} size={96} />
           <div className="username">{profile?.username ?? 'Discord user'}</div>

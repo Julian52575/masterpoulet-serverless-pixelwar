@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import App from './App'
 
@@ -173,7 +173,7 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /login with discord/i })).toBeInTheDocument()
   })
 
-  it('uses the brush endpoint when brush size is greater than 1', async () => {
+  it('draws a brush as one /api/pixels request per pixel, in order', async () => {
     sessionStorage.setItem('pixelwar_token', 'token_123')
     const { click } = await setup()
 
@@ -181,9 +181,49 @@ describe('App', () => {
     fireEvent.click(screen.getByLabelText('Color blue'))
     click()
 
-    await waitFor(() => expect(calls('/api/brush')).toHaveLength(1))
-    const body = JSON.parse(calls('/api/brush')[0][1].body)
-    expect(body).toEqual({ x: 2, y: 2, color: '#0083c7', size: 4 })
+    // The square around (2, 2), row by row.
+    const square = [1, 2, 3, 4].flatMap((y) => [1, 2, 3, 4].map((x) => ({ x, y, color: '#0083c7' })))
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(16))
+    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual(square)
+    expect(calls('/api/brush')).toHaveLength(0)
+  })
+
+  it('stops a brush where the quota runs out and says how much was drawn', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const remaining = [1, 0]
+    fetchMock.mockImplementation(async (url: string) =>
+      reply(url === '/api/pixels' ? { status: 202, body: { accepted: 1, limit: 20, remaining: remaining.shift(), reset_in_ms: 30000 } } : {}),
+    )
+    const { click } = await setup()
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Slow down: rate limited (2/4 pixels drawn')
+    expect(calls('/api/pixels')).toHaveLength(2)
+  })
+
+  it('draws the pixels of the chosen shape, outline and rectangle height', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const { click, canvas } = await setup()
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Shape rectangle' }))
+    fireEvent.change(screen.getByLabelText('Height'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Outline' }))
+    click()
+    // A 6×3 outline around (2, 2): full top and bottom rows, the two ends in between.
+    const row = (y: number) => [0, 1, 2, 3, 4, 5].map((x) => [x, y])
+    const outline = [...row(1), [0, 2], [5, 2], ...row(3)]
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(14))
+    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual(outline.map(([x, y]) => ({ x, y, color: '#e50000' })))
+
+    // Height only exists for rectangles; every shape is a single pixel at size 1.
+    fireEvent.click(screen.getByRole('button', { name: 'Shape star' }))
+    expect(screen.queryByLabelText('Height')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '1' } })
+    fireEvent.pointerMove(canvas, { clientX: 20, clientY: 20 })
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(15))
+    expect(JSON.parse(calls('/api/pixels')[14][1].body)).toEqual({ x: 2, y: 2, color: '#e50000' })
   })
 
   it.each([
@@ -311,6 +351,107 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Discord' })).toBeInTheDocument()
   })
 
+  it('turns the hidden panel into a stats button with the quota and a rate-limit countdown', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 20, remaining: 19, reset_in_ms: 30000 } }
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    expect(screen.getByLabelText('Pixels left')).toHaveTextContent('20/20 px')
+
+    click()
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('19/20 px'))
+    expect(screen.queryByLabelText('Rate limit countdown')).toBeNull()
+
+    replies['/api/pixels'] = { status: 429, headers: { 'Retry-After': '42' }, body: { limit: 20, retry_after: 42, reset_in_ms: 41250 } }
+    click()
+    const countdown = await screen.findByLabelText('Rate limit countdown')
+    expect(countdown.textContent).toMatch(/^\d{2}:\d{3}:\d{3}$/)
+    expect(Number(countdown.textContent!.slice(0, 2))).toBeLessThanOrEqual(41)
+    expect(screen.getByLabelText('Pixels left')).toHaveTextContent('0/20 px')
+
+    // Limited: the next click is refused without a request.
+    click()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/rate limited \(retry in \d+s\)/))
+    expect(calls('/api/pixels')).toHaveLength(2)
+  })
+
+  it('skips the brush pixels you already painted that color, drawing only the others', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    const { click } = await setup()
+    await screen.findByRole('img', { name: 'nelly' })
+    const mine = (x: number, y: number) => ({ type: 'added' as const, doc: { data: () => ({ x, y, color: '#e50000', author: '80351110224678912', author_name: 'n', updated_at: '2026-01-01T00:00:00Z' }) } })
+    act(() => queryListeners.get('0_0_0')!({ docChanges: () => [mine(2, 2), mine(3, 3)] }))
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(2))
+    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual([
+      { x: 3, y: 2, color: '#e50000' },
+      { x: 2, y: 3, color: '#e50000' },
+    ])
+  })
+
+  it('does not repaint your own pixel in the same color', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    const { click } = await setup()
+    await screen.findByRole('img', { name: 'nelly' })
+    const pixel = (color: string, author: string) => ({
+      docChanges: () => [{ type: 'added' as const, doc: { data: () => ({ x: 2, y: 2, color, author, author_name: 'n', updated_at: '2026-01-01T00:00:00Z' }) } }],
+    })
+
+    act(() => queryListeners.get('0_0_0')!(pixel('#e50000', '80351110224678912')))
+    click()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls('/api/pixels')).toHaveLength(0)
+
+    // Someone else painted it the same color since: drawing is allowed again.
+    act(() => queryListeners.get('0_0_0')!({ docChanges: () => pixel('#e50000', '1').docChanges().map((c) => ({ ...c, type: 'modified' as const })) }))
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
+  })
+
+  it('buffers draws and sends them one pixel at a time as the rate limit opens up', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    const ok = (remaining: number, reset: number) => ({ status: 202, body: { accepted: 1, limit: 20, remaining, reset_in_ms: reset } })
+    // Refused, then the last pixel of a window, then a fresh window.
+    const script = [{ status: 429, body: { limit: 20, retry_after: 1, reset_in_ms: 30 } }, ok(0, 30), ok(19, 30000), ok(18, 30000), ok(17, 30000)]
+    fetchMock.mockImplementation(async (url: string) => reply(url === '/api/pixels' ? script.shift()! : {}))
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    colors = []
+    click()
+
+    expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('4 px buffered')
+    // Queued pixels are painted (translucently) in the brush color until sent.
+    await waitFor(() => expect(colors).toContain('#e50000'))
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await waitFor(() => expect(screen.queryByLabelText('Buffered pixels')).toBeNull(), { timeout: 2000 })
+    const red = '#e50000'
+    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual([
+      { x: 2, y: 2, color: red },
+      { x: 2, y: 2, color: red },
+      { x: 3, y: 2, color: red },
+      { x: 2, y: 3, color: red },
+      { x: 3, y: 3, color: red },
+    ])
+  })
+
+  it('drops the buffer on logout', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    fetchMock.mockImplementation(async (url: string) =>
+      reply(String(url).startsWith('/api/') ? { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } } : {}),
+    )
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    click()
+    expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('1 px buffered')
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    expect(screen.queryByLabelText('Buffered pixels')).toBeNull()
+  })
+
   it('cannot hide the Discord panel while logged out, and reopens it on logout', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     await setup()
@@ -338,13 +479,76 @@ describe('App', () => {
     const { canvas } = await setup()
     await waitFor(() => expect(strokes).toBeGreaterThan(0))
 
-    const toggle = screen.getByRole('checkbox', { name: 'Grid' })
+    const toggle = screen.getByRole('checkbox', { name: 'Pixels' })
     expect(toggle).toBeChecked()
     fireEvent.click(toggle)
     const before = strokes
     fireEvent.wheel(canvas, { deltaY: -1 })
     await new Promise((r) => setTimeout(r, 50))
     expect(strokes).toBe(before)
+  })
+
+  it('draws the tile and strip grids when toggled on, even zoomed out', async () => {
+    sizeCanvas(320, 200)
+    const { canvas } = await setup()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pixels' }))
+    expect(screen.getByRole('checkbox', { name: 'Tiles' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Strips' })).not.toBeChecked()
+    for (let i = 0; i < 4; i++) fireEvent.wheel(canvas, { deltaY: 1 })
+    await new Promise((r) => setTimeout(r, 50))
+    const before = strokes
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tiles' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Strips' }))
+    await waitFor(() => expect(strokes).toBeGreaterThanOrEqual(before + 2))
+  })
+
+  it('blurs everything but the Discord panel while logged out', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    const { container } = await setup()
+    const main = container.querySelector('main')!
+    expect(main).not.toHaveClass('locked')
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    expect(main).toHaveClass('locked')
+    expect(screen.getByRole('complementary', { name: 'Discord' }).closest('.locked .stage, .locked .tools')).toBeNull()
+  })
+
+  it('blocks browser zoom so the panels keep their size', async () => {
+    await setup()
+    const pinch = new WheelEvent('wheel', { deltaY: -1, ctrlKey: true, cancelable: true })
+    window.dispatchEvent(pinch)
+    expect(pinch.defaultPrevented).toBe(true)
+    const key = new KeyboardEvent('keydown', { key: '+', ctrlKey: true, cancelable: true })
+    window.dispatchEvent(key)
+    expect(key.defaultPrevented).toBe(true)
+    const scroll = new WheelEvent('wheel', { deltaY: -1, cancelable: true })
+    window.dispatchEvent(scroll)
+    expect(scroll.defaultPrevented).toBe(false)
+  })
+
+  it('lists live draws in the Discord feed, skipping the initial strip content', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    await setup()
+    const listener = queryListeners.get('0_0_0')!
+    const snap = (data: Record<string, unknown>) => ({ docChanges: () => [{ type: 'added' as const, doc: { data: () => data } }] })
+    act(() => listener(snap({ x: 1, y: 1, color: '#111111', author_name: 'old', author: '1', updated_at: '2026-01-01T00:00:00Z' })))
+    act(() => listener(snap({ x: 3, y: 4, color: '#336699', author_name: 'carol', author: '175928847299117063', updated_at: '2026-01-02T00:00:00Z' })))
+    await screen.findByRole('img', { name: 'nelly' })
+    act(() => listener(snap({ x: 5, y: 6, color: '#ff0000', author_name: 'nelly', author: '80351110224678912', updated_at: '2026-01-03T00:00:00Z' })))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Draws (2)' }))
+    const items = within(screen.getByRole('list', { name: 'Received draws' })).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('nelly')
+    expect(items[0]).toHaveTextContent('(5, 6)')
+    expect(items[0].querySelector('img')).toHaveAttribute('src', 'https://cdn.discordapp.com/avatars/80351110224678912/abc.png?size=128')
+    expect(items[1]).toHaveTextContent('carol')
+    expect(items[1].querySelector('img')!.getAttribute('src')).toMatch(/embed\/avatars\/\d\.png$/)
+    expect(screen.queryByText('old')).toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Profile' }))
+    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
   })
 
   it('lets the grid be dragged fully off screen', async () => {
@@ -382,6 +586,25 @@ describe('App', () => {
     })
 
     await waitFor(() => expect(colors).toContain('#336699'))
+  })
+
+  it('previews the hovered pixels translucently: the brush color in draw mode, gray in select mode', async () => {
+    const { canvas } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Color blue' }))
+    colors = []
+    fireEvent.pointerMove(canvas, { clientX: 40, clientY: 16 })
+    await waitFor(() => expect(colors).toContain('#0083c7'))
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Select' }))
+    colors = []
+    fireEvent.pointerMove(canvas, { clientX: 48, clientY: 16 })
+    await waitFor(() => expect(colors).toContain('#808080'))
+    expect(colors).not.toContain('#0083c7')
+
+    colors = []
+    fireEvent.pointerLeave(canvas)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(colors).not.toContain('#808080')
   })
 
   it('pans on drag without drawing and shows hover cell', async () => {

@@ -25,7 +25,7 @@ import { StatsButton } from './StatsButton'
 import { cellsToPaint, colorAt, type Stroke } from './brush'
 import { shapeCells, type Brush } from './shapes'
 import { ImageError, loadImage, stampStroke, svgRaster, toStamp, type ImageSource, type Stamp } from './image'
-import { countCells, nextPixel, settle, type Pending, type PixelBody } from './buffer'
+import { countCells, enqueue, nextPixel, settle, type Pending, type PixelBody } from './buffer'
 import { clock, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
 import { MAX_DRAWS, type Draw } from './DrawFeed'
@@ -648,11 +648,13 @@ export default function App({
     }
     const stroke = profile ? cellsToPaint((px, py) => cache.get(px, py), full, profile.id) : full
     const { cells } = stroke
-    if (!cells.length) return
+    // Cells skipped as already painted still replace their queued versions, which would paint over them.
     if (buffered) {
-      setQueue((q) => [...q, { id: ++queueId.current, ...stroke }])
+      const id = ++queueId.current
+      setQueue((q) => enqueue(q, { id, ...stroke }, full.cells))
       return
     }
+    if (!cells.length) return
     if (paused) {
       setError('Drawing is paused')
       return
@@ -703,13 +705,14 @@ export default function App({
       return () => window.clearTimeout(timer)
     }
     const head = queue[0]
+    const sent = nextPixel(head)
     setSending(true)
-    postDraw(nextPixel(head))
+    postDraw(sent)
       .then(({ res }) => {
         // NOTE: A 202 only means queued: draw-pixel may still drop the pixel when a Discord draw used
         // the quota meanwhile, and the buffer does not resend it.
         if (res.status === 202) {
-          setQueue((q) => settle(q, head.id))
+          setQueue((q) => settle(q, head.id, sent))
           setDrainRetryAt(clock() + drawGapMs)
         } else if (res.status !== 429 && res.status !== 401 && res.status !== 423) setDrainRetryAt(clock() + RETRY_DELAY_MS)
       })

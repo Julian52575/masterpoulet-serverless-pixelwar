@@ -267,6 +267,16 @@ describe('App', () => {
     expect(JSON.parse(calls('/api/pixels')[14][1].body)).toEqual({ x: 2, y: 2, color: '#e50000' })
   })
 
+  it('draws where the press started even if the cursor drifted to another cell before release', async () => {
+    sessionStorage.setItem('pixelwar_token', 'token_123')
+    const { canvas } = await setup()
+    fireEvent.pointerDown(canvas, { clientX: 23, clientY: 20, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 25, clientY: 20, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 25, clientY: 20, pointerId: 1 })
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(1))
+    expect(calls('/api/pixels').map(([, o]) => JSON.parse(o.body))).toEqual([{ x: 2, y: 2, color: '#e50000' }])
+  })
+
   it.each([
     [401, 'Session expired: please log in again'],
     [423, 'Drawing is paused'],

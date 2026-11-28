@@ -1,7 +1,7 @@
 const { PubSub } = require("@google-cloud/pubsub");
 const { readTopic, TOPICS } = require("./config");
 const { routeCommand } = require("./routing");
-const { inSpan, traceContext, SpanKind } = require("./tracing");
+const { inSpan, traceContext, SpanKind } = require("@pixelwar/shared/tracing");
 
 let client;
 const defaultTopic = (name) => (client ??= new PubSub()).topic(name);

@@ -5,7 +5,7 @@ const { parseInteraction } = require("./interaction");
 const { publishCommand } = require("./publisher");
 const { readAdmins, readPublicKey } = require("./config");
 const { createAuthorizer } = require("./admins");
-const { annotate } = require("./tracing");
+const { annotate } = require("@pixelwar/shared/tracing");
 
 const EPHEMERAL = 64;
 const ADMIN_ONLY = new Set(["snapshot"]);

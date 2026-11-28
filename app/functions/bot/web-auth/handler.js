@@ -2,7 +2,7 @@ const { randomBytes, timingSafeEqual } = require("node:crypto");
 const { InvalidCodeError, DiscordUnavailableError } = require("./oauth");
 const { log } = require("./logger");
 const { correlationIdFrom } = require("./correlation");
-const { annotate } = require("./tracing");
+const { annotate } = require("@pixelwar/shared/tracing");
 
 const STATE_COOKIE = "__Host-pixelwar_oauth_state";
 const STATE_TTL_SECONDS = 600;

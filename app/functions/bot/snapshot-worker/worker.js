@@ -1,7 +1,7 @@
 const { parsePushMessage, InvalidMessageError } = require("./envelope");
 const { InvalidRequestError } = require("./snapshot");
 const { log } = require("./logger");
-const { inSpan, recordStatus, SpanKind } = require("./tracing");
+const { inSpan, recordStatus, SpanKind } = require("@pixelwar/shared/tracing");
 
 const ACK = 204;
 const REJECT = 400;

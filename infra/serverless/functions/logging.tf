@@ -59,3 +59,56 @@ resource "google_logging_metric" "request_failures" {
     reason  = "EXTRACT(jsonPayload.outcome.reason)"
   }
 }
+
+# Shared saved queries, listed under "Saved" in Logs Explorer and Log Analytics.
+locals {
+  traces_view = "${var.project_id}.global.${google_logging_project_bucket_config.traces.bucket_id}._AllLogs"
+
+  # Logs Explorer queries do not keep their scope: pick the pixelwar-traces/_AllLogs log view before running them.
+  trace_filter_queries = {
+    "pixelwar-trace-records" = {
+      display_name = "Pixelwar: trace records (scope: pixelwar-traces log view)"
+      filter       = local.trace_record_filter
+    }
+    "pixelwar-trace-failures" = {
+      display_name = "Pixelwar: failed requests (scope: pixelwar-traces log view)"
+      filter       = "${local.trace_record_filter} AND jsonPayload.outcome.ok=false"
+    }
+  }
+
+  trace_sql_queries = {
+    "pixelwar-trace-requests"       = { display_name = "Pixelwar: requests of the last day", file = "requests.sql" }
+    "pixelwar-trace-request-lines"  = { display_name = "Pixelwar: 20 latest requests, step by step across services", file = "request-lines.sql" }
+    "pixelwar-trace-admin-commands" = { display_name = "Pixelwar: admin commands (/admin, /snapshot)", file = "admin-commands.sql" }
+    "pixelwar-trace-failure-count"  = { display_name = "Pixelwar: failures by service and reason", file = "failures.sql" }
+  }
+}
+
+resource "google_logging_saved_query" "trace_filter" {
+  for_each     = local.trace_filter_queries
+  parent       = "projects/${var.project_id}"
+  location     = "global"
+  name         = each.key
+  display_name = each.value.display_name
+  visibility   = "SHARED"
+
+  logging_query {
+    filter = each.value.filter
+    summary_fields { field = "jsonPayload.service" }
+    summary_fields { field = "jsonPayload.request_id" }
+    summary_fields { field = "jsonPayload.outcome.reason" }
+  }
+}
+
+resource "google_logging_saved_query" "trace_sql" {
+  for_each     = local.trace_sql_queries
+  parent       = "projects/${var.project_id}"
+  location     = "global"
+  name         = each.key
+  display_name = each.value.display_name
+  visibility   = "SHARED"
+
+  ops_analytics_query {
+    sql_query_text = templatefile("${path.module}/queries/${each.value.file}", { view = local.traces_view })
+  }
+}

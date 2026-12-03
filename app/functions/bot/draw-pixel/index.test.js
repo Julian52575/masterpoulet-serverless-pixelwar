@@ -1,5 +1,6 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
+const { isolateFromCloud } = require("@pixelwar/shared/testing");
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64");
 
@@ -8,6 +9,7 @@ describe("index.js", () => {
   let baseUrl;
 
   before(async () => {
+    isolateFromCloud();
     require("./index");
     const { getTestServer } = require("@google-cloud/functions-framework/testing");
     server = getTestServer("drawPixel");

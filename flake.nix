@@ -63,6 +63,11 @@
               set +a
             fi
 
+            # Google client libraries run from this shell (tests, scripts) hit the local
+            # emulators, not the gcloud project. Set them empty (e.g. in .env) to reach real GCP.
+            export PUBSUB_EMULATOR_HOST="''${PUBSUB_EMULATOR_HOST-localhost:''${PUBSUB_PORT:-8085}}"
+            export FIRESTORE_EMULATOR_HOST="''${FIRESTORE_EMULATOR_HOST-localhost:''${FIRESTORE_PORT:-8088}}"
+
             # ==============================================================
             # macOS
             #

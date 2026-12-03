@@ -20,11 +20,12 @@ flowchart TB
     Prov["OIDC provider<br/>condition: repository (+ environment)"]
     SA[deployer service account]
     Roles["~21 project roles<br/>network, container, functions, run, pubsub,<br/>firestore, firebase, secrets, apigateway,<br/>scheduler, storage, IAM, logging.configWriter"]
+    Custom["Custom role pixelwarSavedQueryWriter<br/>shared Cloud Logging saved queries"]
     State[("GCS state bucket<br/>versioned, public access blocked")]
   end
   GH --> Prov --> Pool
   Pool -- "workloadIdentityUser<br/>(principalSet by repo)" --> SA
-  SA --> Roles
+  SA --> Roles & Custom
   SA -- "reads/writes tfstate" --> State
   Out[["Outputs → gh variables<br/>WIF_PROVIDER, DEPLOYER_SA, state_bucket"]]
   SA -.-> Out

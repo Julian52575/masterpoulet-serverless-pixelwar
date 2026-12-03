@@ -46,13 +46,13 @@ locals {
       name     = "Pixelwar: requests failing on our side or Discord's"
       kind     = "application"
       severity = "ERROR"
-      filter   = "${local.log_metric.failures} AND metric.label.reason=one_of(\"internal_error\",\"discord_error\")"
+      filter   = "${local.log_metric.failures} AND resource.type=\"cloud_run_revision\" AND metric.label.reason=one_of(\"internal_error\",\"discord_error\")"
       aligner  = "ALIGN_DELTA"
       reducer  = "REDUCE_SUM"
       by       = ["metric.label.service", "metric.label.reason"]
       period   = "300s"
       above    = 3
-      duration = "0s"
+      duration = "60s"
       doc      = <<-EOT
         More than 3 requests in 5 minutes ended in `internal_error` or `discord_error` (user refusals such as `rate_limited` are not counted).
 
@@ -69,7 +69,7 @@ locals {
       by       = ["resource.label.service_name"]
       period   = "300s"
       above    = 5
-      duration = "0s"
+      duration = "60s"
       doc      = <<-EOT
         A function answered more than 5 errors (5xx) in 5 minutes. For Pub/Sub workers a 500 asks for a retry, so this also shows as redeliveries.
 
@@ -86,7 +86,7 @@ locals {
       by       = []
       period   = "300s"
       above    = 2500
-      duration = "0s"
+      duration = "60s"
       doc      = <<-EOT
         discord-proxy's p99 latency went over 2.5 s: Discord gives up after 3 s and shows "The application did not respond".
 
@@ -97,13 +97,13 @@ locals {
       name     = "Pixelwar: Discord refused our answers"
       kind     = "application"
       severity = "WARNING"
-      filter   = local.log_metric.reply_failures
+      filter   = "${local.log_metric.reply_failures} AND resource.type=\"cloud_run_revision\""
       aligner  = "ALIGN_DELTA"
       reducer  = "REDUCE_SUM"
       by       = ["metric.label.service", "metric.label.status"]
       period   = "300s"
       above    = 0
-      duration = "0s"
+      duration = "60s"
       doc      = <<-EOT
         Discord refused a reply, a snapshot link or a scheduled post: a user saw no answer. A 401/404 often means the interaction expired (15 min) or a webhook was deleted.
 
@@ -228,7 +228,7 @@ resource "google_monitoring_alert_policy" "snapshots_stopped" {
     display_name = "No snapshot-worker result for 30 minutes"
 
     condition_absent {
-      filter   = local.log_metric.snapshots
+      filter   = "${local.log_metric.snapshots} AND resource.type=\"cloud_run_revision\""
       duration = "1800s"
 
       aggregations {

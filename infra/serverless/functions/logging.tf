@@ -176,7 +176,7 @@ locals {
       filter       = "resource.type=\"cloud_run_revision\" AND ((resource.labels.service_name=\"web-proxy\" AND jsonPayload.message=~\"web draw\") OR (resource.labels.service_name=\"draw-pixel\" AND jsonPayload.message=\"web draw applied\"))"
       summary      = ["jsonPayload.message", "jsonPayload.user_id", "jsonPayload.status"]
     }
-    "pixelwar-web-logins" = {
+    "pixelwar-web-login-steps" = {
       display_name = "Pixelwar web: Discord login steps (started, completed, refused)"
       filter       = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"web-auth\" AND jsonPayload.message=~\"^(discord login|discord refused the login|oauth )\""
       summary      = ["jsonPayload.message", "jsonPayload.user_id"]

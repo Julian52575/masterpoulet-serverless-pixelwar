@@ -137,13 +137,13 @@ locals {
       name     = "Pixelwar GKE: pods waiting, node pool at its maximum"
       kind     = "resource"
       severity = "WARNING"
-      filter   = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.autoscaler["no_scale_ups"].name}\""
+      filter   = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.autoscaler["no_scale_ups"].name}\" AND resource.type=\"k8s_cluster\""
       aligner  = "ALIGN_DELTA"
       reducer  = "REDUCE_SUM"
       by       = []
       period   = "600s"
       above    = 0
-      duration = "0s"
+      duration = "60s"
       doc      = <<-EOT
         The cluster autoscaler could not add a node for pending pods (usually: the pool is at `node_autoscaling.max`, or a quota is reached).
 
@@ -202,7 +202,7 @@ module "cluster_dashboard" {
 }
 
 resource "google_monitoring_alert_policy" "promql" {
-  for_each              = local.promql_alerts
+  for_each              = { for k, v in local.promql_alerts : k => v if var.runner_metrics || !startswith(v.query, "sum(gha_") }
   display_name          = each.value.name
   combiner              = "OR"
   severity              = "WARNING"

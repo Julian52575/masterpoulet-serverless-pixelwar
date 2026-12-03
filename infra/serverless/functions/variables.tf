@@ -114,6 +114,12 @@ variable "discord_alert_webhook" {
   }
 }
 
+variable "runner_metrics" {
+  description = "ARC's runner metrics (gha_*) reach Managed Prometheus (infra/runners applied): creates the alerts on them, which the API refuses before the metrics exist."
+  type        = bool
+  default     = false
+}
+
 variable "secrets_version" {
   description = "Write-only values leave no trace in state, so bump this number to push changed secret values."
   type        = number

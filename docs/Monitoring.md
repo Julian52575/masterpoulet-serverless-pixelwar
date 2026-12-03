@@ -66,7 +66,7 @@ Under **Saved** in Logs Explorer and Log Analytics, all named `Pixelwar…` (`lo
 ## Demonstrating scaling
 
 1. **App:** raise the quota of the test users (`/admin ratelimit`), then `node app/functions/load-test/burst.js --url https://<gateway>/api --requests 2000 --concurrency 50` (see its README). On **app overview**: active instances of web-proxy and draw-pixel rise, *messages waiting* on `draw-pixel` grows then drains, latency and errors stay flat.
-2. **Runners:** *Actions → Runner load → Run workflow* (environment, jobs, minutes); before it reaches `main`, a push of the workflow file runs it once on dev. On **GKE cluster and runners**: *jobs waiting* rises, runners go up to the scale set's `maxRunners`, the autoscaler adds a node when the pods no longer fit, and removes it about 10 minutes after the jobs end. On dev (3 December 2026), 4 jobs of 3 minutes queued 2 runners; the second stayed Pending until the autoscaler added a node (1 → 2) about 3 minutes later.
+2. **Runners:** *Actions → Runner load → Run workflow* (environment, jobs, minutes); it can be started once it is on `main`. On **GKE cluster and runners**: *jobs waiting* rises, runners go up to the scale set's `maxRunners`, the autoscaler adds a node when the pods no longer fit, and removes it about 10 minutes after the jobs end. On dev (3 December 2026), 4 jobs of 3 minutes queued 2 runners; the second stayed Pending until the autoscaler added a node (1 → 2) about 3 minutes later.
 
 ## Deploying
 

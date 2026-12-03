@@ -18,11 +18,14 @@ on:
         description: "Minutes each job keeps one CPU busy (1-20)"
         type: number
         default: 5
+  # A change to this file loads the dev runners once (4 jobs, 3 min), as a check before it reaches main.
+  push:
+    paths: [.github/workflows/runner-load.yml]
 
 permissions: {}
 
 concurrency:
-  group: runner-load-${{ inputs.environment }}
+  group: runner-load-${{ inputs.environment || 'dev' }}
   cancel-in-progress: false
 
 jobs:
@@ -35,8 +38,8 @@ jobs:
     steps:
       - id: plan
         env:
-          JOBS: ${{ inputs.jobs }}
-          MINUTES: ${{ inputs.minutes }}
+          JOBS: ${{ inputs.jobs || 4 }}
+          MINUTES: ${{ inputs.minutes || 3 }}
         run: |
           set -euo pipefail
           [[ "$JOBS" =~ ^[0-9]+$ && "$JOBS" -ge 1 && "$JOBS" -le 20 ]] || { echo "::error::jobs must be 1-20"; exit 1; }

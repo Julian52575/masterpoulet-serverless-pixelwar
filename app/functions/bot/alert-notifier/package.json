@@ -14,5 +14,8 @@
   "dependencies": {
     "@google-cloud/functions-framework": "^5.0.5",
     "@pixelwar/shared": "file:../../shared"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }

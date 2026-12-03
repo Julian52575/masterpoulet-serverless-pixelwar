@@ -196,6 +196,10 @@ activer de logs debug susceptibles d'afficher des informations d'authentificatio
 Un namespace vide n'est pas une preuve du retour à zéro après un job : vérifier
 d'abord une exécution réussie et observer la création puis la suppression du Pod.
 
+## Métriques
+
+`controller.tf` active les métriques Prometheus du contrôleur et des listeners (port 8080, `/metrics`) : jobs assignés et en cours, runners voulus, occupés et libres, durées des jobs. `metrics.tf` installe le chart local `charts/arc-metrics`, deux `PodMonitoring` que GKE Managed Prometheus (activé dans `infra/gke`) collecte. Ils alimentent le tableau de bord **Pixelwar: GKE cluster and runners** et l'alerte des jobs en attente. Le workflow **Runner load** (`.github/workflows/runner-load.yml`) lance des jobs concurrents pour montrer la montée en charge (voir [docs/Monitoring.md](../../docs/Monitoring.md)).
+
 ## Workflow et preuve d'exécution
 
 `.github/workflows/arc-smoke-test.yml` utilise uniquement

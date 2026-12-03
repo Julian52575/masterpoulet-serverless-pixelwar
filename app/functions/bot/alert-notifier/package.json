@@ -1,0 +1,18 @@
+{
+  "name": "alert-notifier",
+  "version": "1.0.0",
+  "description": "Serverless notifier posting Cloud Monitoring alerts to a Discord channel for Pixelwar C08",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "functions-framework --target=alertNotifier"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^5.0.5",
+    "@pixelwar/shared": "file:../../shared"
+  }
+}

@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        function: [shared, bot/discord-proxy, bot/draw-pixel, bot/admin-cmd, bot/get-canvas, bot/snapshot-worker, bot/snapshot-notifier, bot/web-proxy, bot/web-auth]
+        function: [shared, bot/discord-proxy, bot/draw-pixel, bot/admin-cmd, bot/get-canvas, bot/snapshot-worker, bot/snapshot-notifier, bot/alert-notifier, bot/web-proxy, bot/web-auth]
     defaults:
       run:
         working-directory: app/functions/${{ matrix.function }}
@@ -263,6 +263,7 @@ jobs:
       TF_VAR_discord_oauth_client_secret: ${{ secrets.DISCORD_OAUTH_CLIENT_SECRET }}
       TF_VAR_discord_snapshot_webhook: ${{ secrets.DISCORD_SNAPSHOT_WEBHOOK }}
       TF_VAR_discord_bot_token: ${{ secrets.DISCORD_BOT_TOKEN }}
+      TF_VAR_discord_alert_webhook: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
     defaults:
       run:
         working-directory: ${{ matrix.root }}
@@ -319,6 +320,7 @@ jobs:
           - { name: get-canvas, workspace: app/functions/bot/get-canvas }
           - { name: snapshot-worker, workspace: app/functions/bot/snapshot-worker }
           - { name: snapshot-notifier, workspace: app/functions/bot/snapshot-notifier }
+          - { name: alert-notifier, workspace: app/functions/bot/alert-notifier }
           - { name: web-proxy, workspace: app/functions/bot/web-proxy }
           - { name: web-auth, workspace: app/functions/bot/web-auth }
     env:

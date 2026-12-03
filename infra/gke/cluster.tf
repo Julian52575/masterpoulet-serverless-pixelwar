@@ -46,14 +46,17 @@ resource "google_container_cluster" "gke" {
     }
   }
 
+  # WORKLOADS: ARC's controller, listener and runner logs, searchable in Logs Explorer.
   logging_config {
-    enable_components = ["SYSTEM_COMPONENTS"]
+    enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
 
+  # Managed Prometheus scrapes ARC's runner metrics (runners/metrics.tf); the kube-state-metrics components
+  # (POD, DEPLOYMENT...) give pod phases. Both feed the cluster dashboard (serverless/functions/cluster.tf).
   monitoring_config {
-    enable_components = ["SYSTEM_COMPONENTS"]
+    enable_components = ["SYSTEM_COMPONENTS", "POD", "DEPLOYMENT", "DAEMONSET", "STATEFULSET"]
     managed_prometheus {
-      enabled = false
+      enabled = true
     }
   }
 

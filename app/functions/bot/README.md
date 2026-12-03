@@ -68,6 +68,8 @@ The lines are routed to the **`pixelwar-traces`** log bucket, kept **7 days**, w
 | Pixelwar: admin commands (/admin, /snapshot) | Log Analytics | admin commands of the last 7 days, one row each: command, caller, status, outcome |
 | Pixelwar: failures by service and reason | Log Analytics | failed requests of the last 7 days, most frequent first |
 
+More Log Analytics queries (end-to-end time, unfinished requests, retries, traffic, users, refusals), the Logs Explorer queries on the functions' own logs, the dashboards and the alerts are listed in [docs/Monitoring.md](../../../docs/Monitoring.md).
+
 A Logs Explorer saved query does not keep its scope: first pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, since the lines are not in `_Default`. To follow one request there, filter `jsonPayload.request_id="<id>"`. The SQL lives in `infra/serverless/functions/queries/`.
 
 Access is plain Google Cloud IAM: who can read the bucket's view (for example `roles/logging.viewAccessor` on it) can browse the records.

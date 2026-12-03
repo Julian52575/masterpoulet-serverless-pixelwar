@@ -85,13 +85,14 @@ The `infra/foundation` stack (VPC, subnet, router, NAT) is independent of the fu
 
 ## 1.5 Provide the secrets
 
-The four Discord values are never written to files: pass them as environment variables. Terraform stores them in Secret Manager as write-only versions, so they stay out of the plan and the state.
+The five Discord values are never written to files: pass them as environment variables. Terraform stores them in Secret Manager as write-only versions, so they stay out of the plan and the state.
 
 ```bash
 export TF_VAR_discord_public_key="<public key>"
 export TF_VAR_discord_oauth_client_secret="<client secret>"
 export TF_VAR_discord_bot_token="<bot token>"
 export TF_VAR_discord_snapshot_webhook="<webhook url>"
+export TF_VAR_discord_alert_webhook="<webhook url of the alert channel>"
 ```
 
 Placeholders pass validation if you only want to test the deploy, but the Discord features will not work. To change a value later, update the variable and bump `secrets_version` in the tfvars file (Terraform cannot see changes to write-only values).
@@ -314,3 +315,4 @@ Functions get their settings from Terraform in deployed environments (for exampl
 | `TF_VAR_discord_oauth_client_secret` | Discord OAuth secret |
 | `TF_VAR_discord_snapshot_webhook` | Webhook that receives canvas snapshots |
 | `TF_VAR_discord_bot_token` | Discord bot token |
+| `TF_VAR_discord_alert_webhook` | Webhook of the channel that receives the monitoring alerts |

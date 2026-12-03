@@ -73,7 +73,7 @@ resource "google_storage_bucket" "source" {
 }
 
 locals {
-  secret_ids = toset(["discord-public-key", "discord-oauth-client-secret", "discord-snapshot-webhook", "discord-bot-token"])
+  secret_ids = toset(["discord-public-key", "discord-oauth-client-secret", "discord-snapshot-webhook", "discord-bot-token", "discord-alert-webhook"])
 }
 
 resource "google_secret_manager_secret" "secret" {

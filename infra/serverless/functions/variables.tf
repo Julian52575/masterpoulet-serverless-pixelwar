@@ -102,6 +102,18 @@ variable "discord_bot_token" {
   }
 }
 
+variable "discord_alert_webhook" {
+  description = "Discord webhook URL of the channel that receives the monitoring alerts."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = length(var.discord_alert_webhook) > 0
+    error_message = "Set the DISCORD_ALERT_WEBHOOK GitHub secret (TF_VAR_discord_alert_webhook)."
+  }
+}
+
 variable "secrets_version" {
   description = "Write-only values leave no trace in state, so bump this number to push changed secret values."
   type        = number

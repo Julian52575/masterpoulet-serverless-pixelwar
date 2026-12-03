@@ -1,5 +1,5 @@
 locals {
-  topics = ["draw-pixel", "commands", "snapshot-requested", "snapshot-created"]
+  topics = ["draw-pixel", "commands", "snapshot-requested", "snapshot-created", "alerts"]
 
   subscriptions = {
     draw-pixel        = { topic = "draw-pixel", ack = 60, filter = null }
@@ -7,6 +7,7 @@ locals {
     get-canvas        = { topic = "commands", ack = 300, filter = "attributes.type = \"get\"" }
     snapshot-worker   = { topic = "snapshot-requested", ack = 600, filter = null }
     snapshot-notifier = { topic = "snapshot-created", ack = 60, filter = null }
+    alert-notifier    = { topic = "alerts", ack = 60, filter = null }
   }
 }
 

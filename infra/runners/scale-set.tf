@@ -55,8 +55,9 @@ resource "helm_release" "arc_runner_scale_set" {
           image   = "ghcr.io/actions/actions-runner:2.338.2"
           command = ["/home/runner/run.sh"]
           resources = {
-            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "1Gi" }
-            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "2Gi" }
+            # The frontend deploy (Node.js, node_modules, build, firebase-tools) outgrew 2Gi and was evicted.
+            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "2Gi" }
+            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "6Gi" }
           }
           securityContext = {
             allowPrivilegeEscalation = false

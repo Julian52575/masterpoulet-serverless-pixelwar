@@ -90,7 +90,7 @@ Les namespaces et le Secret existants restent gérés hors de cette stack.
 | Placement contrôleur, listener et runners | pool `github-runners` |
 | Runner CPU : demande / limite | `500m` / `1` |
 | Runner mémoire : demande / limite | `512Mi` / `1Gi` |
-| Runner stockage éphémère : demande / limite | `1Gi` / `2Gi` |
+| Runner stockage éphémère : demande / limite | `2Gi` / `6Gi` |
 | Listener CPU : demande / limite | `100m` / `500m` |
 | Listener mémoire : demande / limite | `128Mi` / `256Mi` |
 

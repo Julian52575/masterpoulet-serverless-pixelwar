@@ -164,8 +164,6 @@ jobs:
         if: inputs.mode == 'apply' && inputs.deploy_frontend
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: app/frontend/package-lock.json
       - name: Build and deploy frontend
         if: inputs.mode == 'apply' && inputs.deploy_frontend
         working-directory: app/frontend

@@ -159,6 +159,13 @@ jobs:
         run: |
           set -o pipefail
           terraform apply -input=false -no-color -auto-approve tfplan | "$RUNNER_TEMP/redact.sh"
+      # GitHub-hosted runners ship Node.js, the GKE runners' actions-runner image does not.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: inputs.mode == 'apply' && inputs.deploy_frontend
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
       - name: Build and deploy frontend
         if: inputs.mode == 'apply' && inputs.deploy_frontend
         working-directory: app/frontend

@@ -1,6 +1,6 @@
 ## CodeQL — `main`
 
-**Result: :white_check_mark: Passed** · 0 alert(s) · [Workflow run](https://github.com/Julian52575/masterpoulet-serverless-pixelwar/actions/runs/47202582469)
+**Result: :white_check_mark: Passed** · 0 alert(s) · [Workflow run](https://github.com/Julian52575/masterpoulet-serverless-pixelwar/actions/runs/47203257781)
 
 | Severity | Count |
 | --- | --- |
@@ -8,4 +8,4 @@
 | Warning | 0 |
 | Note | 0 |
 
-_Scanned CodeQL · refreshed 2026-12-03T21:07:56Z._
+_Scanned CodeQL · refreshed 2026-12-03T21:12:42Z._

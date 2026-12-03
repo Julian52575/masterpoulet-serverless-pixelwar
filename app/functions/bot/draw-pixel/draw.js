@@ -24,6 +24,7 @@ class InvalidCommandError extends Error {}
 
 const isEdge = (value) => Number.isInteger(value) && value >= 0 && value <= SIZE;
 
+// TODO: Accept only 1×1 rects once no message from before /api/brush was removed can still be queued.
 function readRect(rect) {
   const { x0, y0, x1, y1 } = rect ?? {};
   if (![x0, y0, x1, y1].every(isEdge) || x0 >= x1 || y0 >= y1) {

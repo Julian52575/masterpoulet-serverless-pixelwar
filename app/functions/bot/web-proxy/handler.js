@@ -8,10 +8,18 @@ const { annotate } = require("./tracing");
 const MAX_BODY_BYTES = 1024;
 const DISCORD_RETRY_SECONDS = 5;
 
+// Bearer-token API (no cookies), so any origin is acceptable.
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-max-age": "3600"
+};
+
 function answer(statusCode, body, correlationId, headers = {}) {
   return {
     statusCode,
-    headers: { "content-type": "application/json", "x-correlation-id": correlationId, ...headers },
+    headers: { ...CORS_HEADERS, "content-type": "application/json", "x-correlation-id": correlationId, ...headers },
     body: JSON.stringify(body)
   };
 }
@@ -31,6 +39,7 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
     annotate({ correlation_id: correlationId });
     const route = routeOf(path);
     if (!route) return answer(404, { error: "not found" }, correlationId);
+    if (method === "OPTIONS") return { statusCode: 204, headers: { ...CORS_HEADERS, "x-correlation-id": correlationId }, body: "" };
     if (method !== "POST") return answer(405, { error: "method not allowed" }, correlationId, { allow: "POST" });
 
     let user;
@@ -70,7 +79,8 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
     }
     if (check.status === "rate_limited") {
       log.info("web draw refused: rate limited", { ...fields, limit: check.limit });
-      return answer(429, { error: "rate limited", limit: check.limit, retry_after: check.retryAfterSeconds }, correlationId, {
+      const body = { error: "rate limited", limit: check.limit, retry_after: check.retryAfterSeconds, reset_in_ms: check.resetInMs };
+      return answer(429, body, correlationId, {
         "retry-after": String(check.retryAfterSeconds)
       });
     }
@@ -95,7 +105,12 @@ function createHandler({ authenticate, quota, publish, now = () => new Date() })
       return answer(500, { error: "failed to queue the draw" }, correlationId);
     }
 
-    return answer(202, { accepted: check.accepted }, correlationId);
+    // A relative reset time spares the browser from trusting its own clock.
+    return answer(
+      202,
+      { accepted: check.accepted, limit: check.limit, remaining: check.remaining, reset_in_ms: check.resetInMs },
+      correlationId
+    );
   };
 }
 

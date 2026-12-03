@@ -7,7 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const NOW = new Date("2026-11-13T09:00:00.000Z");
 const ALICE = { user_id: "123456789012345678", username: "Alice", cached: false };
 
-function setup({ user = ALICE, authError, check = { status: "ok", accepted: 1 }, publishError } = {}) {
+function setup({ user = ALICE, authError, check = { status: "ok", accepted: 1, limit: 20, remaining: 19, resetInMs: 30000 }, publishError } = {}) {
   const published = [];
   const checks = [];
   const handle = createHandler({
@@ -54,7 +54,7 @@ describe("web proxy handler", () => {
     const { result: res } = await quiet(() => handle(request("/pixels", { x: 10, y: 20, color: "red", author: "mallory" })));
 
     assert.equal(res.statusCode, 202);
-    assert.deepEqual(JSON.parse(res.body), { accepted: 1 });
+    assert.deepEqual(JSON.parse(res.body), { accepted: 1, limit: 20, remaining: 19, reset_in_ms: 30000 });
     assert.match(res.headers["x-correlation-id"], UUID);
     assert.deepEqual(checks, [{ userId: ALICE.user_id, area: 1 }]);
     assert.deepEqual(published, [{
@@ -100,15 +100,15 @@ describe("web proxy handler", () => {
     assert.match(res.headers["x-correlation-id"], UUID);
   });
 
-  test("publishes a brush as one rectangle and answers with what fits in the quota", async () => {
-    const { handle, published, checks } = setup({ check: { status: "ok", accepted: 7 } });
-    const { result: res } = await quiet(() => handle(request("/api/brush", { x: 10, y: 10, color: "#00ff00", size: 4 })));
-
-    assert.equal(res.statusCode, 202);
-    assert.deepEqual(JSON.parse(res.body), { accepted: 7 });
-    assert.deepEqual(checks[0].area, 16);
-    assert.deepEqual(published[0].rect, { x0: 9, y0: 9, x1: 13, y1: 13 });
+  test("has no brush route: a brush is the website sending one pixel per request", async () => {
+    const { handle, published } = setup();
+    for (const path of ["/brush", "/api/brush"]) {
+      const res = await handle(request(path, { x: 1, y: 1, color: "red", size: 4 }));
+      assert.equal(res.statusCode, 404);
+    }
+    assert.equal(published.length, 0);
   });
+
 
   test("reads the Discord token from X-Forwarded-Authorization, where the API Gateway moves it", async () => {
     const { handle, published } = setup();
@@ -152,11 +152,6 @@ describe("web proxy handler", () => {
     });
   }
 
-  test("answers 400 to a brush without a valid size", async () => {
-    const { handle } = setup();
-    const { result: res } = await quiet(() => handle(request("/brush", { x: 1, y: 1, color: "red", size: 99 })));
-    assert.equal(res.statusCode, 400);
-  });
 
   test("answers 423 while drawing is paused", async () => {
     const { handle, published } = setup({ check: { status: "paused" } });
@@ -166,12 +161,12 @@ describe("web proxy handler", () => {
   });
 
   test("answers 429 with Retry-After when the quota is used up", async () => {
-    const { handle, published } = setup({ check: { status: "rate_limited", limit: 20, retryAfterSeconds: 42 } });
+    const { handle, published } = setup({ check: { status: "rate_limited", limit: 20, resetInMs: 41250, retryAfterSeconds: 42 } });
     const { result: res } = await quiet(() => handle(request("/pixels", { x: 1, y: 1, color: "red" })));
 
     assert.equal(res.statusCode, 429);
     assert.equal(res.headers["retry-after"], "42");
-    assert.deepEqual(JSON.parse(res.body), { error: "rate limited", limit: 20, retry_after: 42 });
+    assert.deepEqual(JSON.parse(res.body), { error: "rate limited", limit: 20, retry_after: 42, reset_in_ms: 41250 });
     assert.equal(published.length, 0);
   });
 

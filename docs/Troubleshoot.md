@@ -97,3 +97,19 @@ main's read-only Python inspector. Restore the ARC actionlint label and combine
 both troubleshooting histories. Verify all PR signatures and compare the final
 Terraform, GKE and ARC files against the backup before a push with an explicit
 force-with-lease expectation. Never apply or destroy infrastructure for a rebase.
+
+## Stale Terraform lock from a cancelled CI run
+
+**Error:** the CI job `terraform (infra/serverless/functions, dev)` fails on every run with `Error acquiring the state lock` and `Error 412: At least one of the pre-conditions you specified did not hold`. The lock info shows `Operation: OperationTypePlan` and a GitHub-hosted runner (`runner@runnervm…`) as `Who`, although no workflow is running.
+
+**Occurrence:** 2026-11-28, lock `1795872009120873` on `gs://masterpoulet_bucket/functions/dev/default.tflock`, created 13:20:08 UTC by `runnervm3lb7s`.
+
+**Cause:** `ci.yml` cancels a pull request's running CI when a newer commit is pushed (`cancel-in-progress`). A push at 13:20:10 cancelled run [46148964168](https://github.com/Julian52575/masterpoulet-serverless-pixelwar/actions/runs/46148964168) two seconds after its `terraform plan` took the lock. The runner was stopped before Terraform could release it, and every later plan waited 60 s, then failed.
+
+**Solution:**
+
+1. Check that no workflow is running (`gh run list`), and that the lock's `Created` time matches a cancelled run.
+2. Unlock, using the ID from the error message: `terraform -chdir=infra/serverless/functions init -backend-config=backends/dev.hcl`, then `terraform force-unlock <ID>`. Discard the `.terraform.lock.hcl` changes `init` makes locally.
+3. Re-run the failed job.
+
+**Prevention:** the CI plans now run with `-lock=false`: a pull request plan never writes state, so it needs no lock and cannot leave one. Deploys (`terraform-root.yml`) still lock, because they apply.

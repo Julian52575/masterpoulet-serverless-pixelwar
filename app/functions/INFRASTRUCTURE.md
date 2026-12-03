@@ -135,7 +135,7 @@ The message is always the same: the worker takes the snapshot id and time from t
 
 - Firestore database `(default)` in **native mode** (the Firebase web SDK uses the default database).
 - **TTL policies** (`google_firestore_field` with `ttl_config`): collection `ratelimit`, field `expires_at`; collection `processed`, field `expires_at`.
-- No composite index: every query uses the automatic single-field indexes.
+- One composite index, `google_firestore_index` on `pixels (tile ASC, x ASC)`, for the website's live strips; every other query uses the automatic single-field indexes.
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
 - **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
 
@@ -187,13 +187,12 @@ One API Gateway (OpenAPI 2.0 config). Each route calls its function with `x-goog
 | `GET /api/auth/login` | web-auth | the answer is a `302` with `Set-Cookie`: pass both through |
 | `GET /api/auth/callback` | web-auth | forward the query string (`code`, `state`) and the `Cookie` header |
 | `POST /api/pixels` | web-proxy | the browser's `Authorization` header must reach the function (see below) |
-| `POST /api/brush` | web-proxy | same |
 
 With `jwt_audience`, the gateway puts **its own** Google ID token in `Authorization` and moves the browser's header to `X-Forwarded-Authorization`. web-proxy reads `X-Forwarded-Authorization` first and falls back to `Authorization`, so this works as is; do not strip that header.
 
-No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` and `/api/brush` is advised: each new token costs one call to Discord.
+No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` is advised: each new token costs one call to Discord.
 
-The gateway does not handle CORS preflights here: serve the website from the same host as the API (for example a load balancer with the static site and the gateway behind it), or add the CORS settings at that level.
+CORS: the website (Firebase Hosting) is served from another origin than the gateway. The OpenAPI config sets `allowCors: true` and declares `OPTIONS` on every path, so the gateway answers preflights; `web-proxy` also adds `access-control-*` headers (any origin, since the API uses a bearer token and no cookies).
 
 ## 11. Discord portal (by hand)
 

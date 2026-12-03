@@ -1,6 +1,6 @@
 # Functions: the serverless backend
 
-Deploys everything `app/functions/INFRASTRUCTURE.md` lists: the 8 Cloud Functions (zipped from `app/functions/bot/<name>`), Pub/Sub topics, DLQs and push subscriptions, the scheduler, the snapshot bucket and its notification, Firestore (TTL, rules), Firebase web app, secrets, service accounts, IAM and the API Gateway.
+Deploys everything `app/functions/INFRASTRUCTURE.md` lists: the 8 Cloud Functions (zipped from `app/functions/bot/<name>` plus the shared package, staged by `stage_function.py`, which needs `python3` on the machine running Terraform), Pub/Sub topics, DLQs and push subscriptions, the scheduler, the snapshot bucket and its notification, Firestore (TTL, rules), Firebase web app, secrets, service accounts, IAM and the API Gateway.
 
 ```bash
 terraform init -reconfigure -backend-config=backends/dev.hcl

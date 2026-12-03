@@ -1,8 +1,7 @@
 const { test, describe, beforeEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
-const { InMemorySpanExporter } = require("@opentelemetry/sdk-trace-base");
-const { SpanKind, SpanStatusCode } = require("@opentelemetry/api");
-const { startTracing, flushTraces } = require("./tracing");
+const { InMemorySpanExporter, SpanKind, SpanStatusCode } = require("@pixelwar/shared/testing");
+const { startTracing, flushTraces } = require("@pixelwar/shared/tracing");
 const { createWorker } = require("./worker");
 
 const exporter = new InMemorySpanExporter();

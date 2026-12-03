@@ -1,9 +1,11 @@
+# Build from app/functions, for the shared package: docker build -f bot/snapshot-notifier/Dockerfile .
 FROM node:24-slim
-WORKDIR /app
+WORKDIR /functions/bot/snapshot-notifier
 ENV NODE_ENV=production
-COPY package.json package-lock.json ./
+COPY shared /functions/shared
+COPY bot/snapshot-notifier/package.json bot/snapshot-notifier/package-lock.json bot/snapshot-notifier/.npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
-COPY local.js notifier.js cloudevent.js links.js config.js discord.js logger.js ./
+COPY bot/snapshot-notifier .
 USER node
 ENV PORT=8080
 EXPOSE 8080

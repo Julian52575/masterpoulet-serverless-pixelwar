@@ -1,4 +1,4 @@
-const { startTracing, flushTraces } = require("./tracing");
+const { startTracing, flushTraces } = require("@pixelwar/shared/tracing");
 
 startTracing({ service: "draw-pixel" });
 

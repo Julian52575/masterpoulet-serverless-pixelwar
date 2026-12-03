@@ -14,7 +14,7 @@ const {
   sampleRatio,
   SpanKind
 } = require("./tracing");
-const { log } = require("./logger");
+const log = require("./logger").createLogger("draw-pixel");
 
 const exporter = new InMemorySpanExporter();
 const provider = startTracing({ service: "draw-pixel", env: {}, exporter });

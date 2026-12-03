@@ -99,16 +99,16 @@ jobs:
           exit 1
 
   functions:
-    name: bot functions (${{ matrix.function }})
+    name: functions (${{ matrix.function }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        function: [discord-proxy, draw-pixel, admin-cmd, get-canvas, snapshot-worker, snapshot-notifier, web-proxy, web-auth]
+        function: [shared, bot/discord-proxy, bot/draw-pixel, bot/admin-cmd, bot/get-canvas, bot/snapshot-worker, bot/snapshot-notifier, bot/web-proxy, bot/web-auth]
     defaults:
       run:
-        working-directory: app/functions/bot/${{ matrix.function }}
+        working-directory: app/functions/${{ matrix.function }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -118,14 +118,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: app/functions/bot/${{ matrix.function }}/package-lock.json
+          cache-dependency-path: app/functions/${{ matrix.function }}/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
       # shared.test.js loads the worker's code to check the two stay compatible.
       - name: Install snapshot-worker dependencies
-        if: matrix.function == 'get-canvas' || matrix.function == 'snapshot-notifier'
+        if: matrix.function == 'bot/get-canvas' || matrix.function == 'bot/snapshot-notifier'
         working-directory: app/functions/bot/snapshot-worker
         run: npm ci
 
@@ -310,6 +310,7 @@ jobs:
       matrix:
         include:
           - { name: frontend, workspace: app/frontend }
+          - { name: shared, workspace: app/functions/shared }
           - { name: discord-proxy, workspace: app/functions/bot/discord-proxy }
           - { name: draw-pixel, workspace: app/functions/bot/draw-pixel }
           - { name: admin-cmd, workspace: app/functions/bot/admin-cmd }

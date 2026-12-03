@@ -17,8 +17,6 @@ const SHARED = {
   "png.js": ["get-canvas"]
 };
 
-const LOGGERS = ["discord-proxy", "draw-pixel", "admin-cmd", "get-canvas", "snapshot-notifier", "web-proxy", "web-auth"];
-
 describe("code shared with the other services", () => {
   for (const [file, services] of Object.entries(SHARED)) {
     for (const other of services) {
@@ -26,15 +24,6 @@ describe("code shared with the other services", () => {
         assert.equal(read(SERVICE, file), read(other, file), `apply the same change to functions/bot/${other}/${file}`);
       });
     }
-  }
-
-  for (const other of LOGGERS) {
-    test(`logger.js only differs from the ${other} one by the default service name`, () => {
-      assert.equal(
-        read(SERVICE, "logger.js").replace(`"${SERVICE}"`, '"<service>"'),
-        read(other, "logger.js").replace(`"${other}"`, '"<service>"')
-      );
-    });
   }
 
   test("uses the same tiles as draw-pixel", () => {

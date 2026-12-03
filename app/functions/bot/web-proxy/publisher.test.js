@@ -1,8 +1,8 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
-const { InMemorySpanExporter } = require("@opentelemetry/sdk-trace-base");
+const { InMemorySpanExporter } = require("@pixelwar/shared/testing");
 const { createPublisher } = require("./publisher");
-const { startTracing, flushTraces, inSpan, SpanKind } = require("./tracing");
+const { startTracing, flushTraces, inSpan, SpanKind } = require("@pixelwar/shared/tracing");
 
 const event = { type: "web.draw", source: "web", user_id: "1", correlation_id: "c-1", rect: { x0: 0, y0: 0, x1: 1, y1: 1 } };
 

@@ -25,7 +25,7 @@ Website ◄── Firestore listeners (pixels, state/canvas), read only, protect
 
 ## 3. Cloud Functions (2nd gen)
 
-All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below (its `.gcloudignore` keeps tests out), one dedicated service account each (section 8).
+All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8).
 
 | Function | Source | Entry point | Called by | Memory | Timeout |
 |---|---|---|---|---|---|

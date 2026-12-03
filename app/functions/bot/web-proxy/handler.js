@@ -3,7 +3,7 @@ const { routeOf, readDraw, areaOf, InvalidDrawError } = require("./draws");
 const { UnauthorizedError, DiscordUnavailableError } = require("./auth");
 const { log } = require("./logger");
 const { correlationIdFrom } = require("./correlation");
-const { annotate } = require("./tracing");
+const { annotate } = require("@pixelwar/shared/tracing");
 
 const MAX_BODY_BYTES = 1024;
 const DISCORD_RETRY_SECONDS = 5;

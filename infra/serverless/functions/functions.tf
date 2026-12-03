@@ -55,10 +55,21 @@ locals {
   }
 }
 
+# Each zip must also carry app/functions/shared, which lives outside the function folder.
+data "external" "staged_source" {
+  for_each = local.function_specs
+  program  = ["python3", "${path.module}/stage_function.py"]
+  query = {
+    source = abspath("${path.module}/../../../app/functions/bot/${each.key}")
+    shared = abspath("${path.module}/../../../app/functions/shared")
+    out    = abspath("${path.module}/.build/functions/${each.key}")
+  }
+}
+
 data "archive_file" "source" {
   for_each    = local.function_specs
   type        = "zip"
-  source_dir  = "${path.module}/../../../app/functions/bot/${each.key}"
+  source_dir  = data.external.staged_source[each.key].result.dir
   output_path = "${path.module}/.build/${each.key}.zip"
   excludes    = ["node_modules", "*.test.js", "fake-firestore.js", "local.js", "Dockerfile", ".dockerignore", "register-commands.js"]
 }

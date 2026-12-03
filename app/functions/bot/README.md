@@ -30,7 +30,7 @@ Every log line is JSON on stdout (`severity`, `message`, `function`, `timestamp`
 
 ### Tracing
 
-Every function sends OpenTelemetry spans to Cloud Trace (`tracing.js`, the same file in every function):
+Every function sends OpenTelemetry spans to Cloud Trace (`@pixelwar/shared/tracing`, see [`../shared`](../shared/README.md)):
 
 - the proxies open a span per request, and each publish opens a `publish <topic>` span whose W3C `traceparent` is added to the Pub/Sub message attributes;
 - each worker continues that trace from the message attributes, so one Discord command or web draw is **one trace** across functions;
@@ -291,4 +291,4 @@ npm test
 
 The tests use `node:test` and an in-memory Firestore, so they need no emulator or network. CI runs them for every service, along with `npm audit` (see `.github/workflows/ci.yml`).
 
-Each Cloud Function is deployed from its own folder, so code used by several services is copied into each of them (`envelope.js`, `discord.js`, `reply.js`, `state.js`, `pixels.js`, `png.js`, `logger.js`, `tracing.js`...). The `SHARED` table at the top of each `shared.test.js` lists which services hold the same file; the test fails as soon as two copies differ. Change a shared file in every service that has it.
+Tracing and logging live in the [`@pixelwar/shared`](../shared/README.md) package, which every function depends on. Other code used by several services is still copied into each of them (`envelope.js`, `discord.js`, `reply.js`, `state.js`, `pixels.js`, `png.js`...). The `SHARED` table at the top of each `shared.test.js` lists which services hold the same file; the test fails as soon as two copies differ. Change a copied file in every service that has it, or move it to the package.

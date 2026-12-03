@@ -5,6 +5,11 @@ name: Runner load
 on:
   workflow_dispatch:
     inputs:
+      environment:
+        description: "Runners to load"
+        type: choice
+        options: [dev, prod]
+        default: dev
       jobs:
         description: "Concurrent jobs to queue (1-20)"
         type: number
@@ -17,7 +22,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: runner-load
+  group: runner-load-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +46,7 @@ jobs:
 
   load:
     needs: plan
-    runs-on: masterpoulet-gke-runners
+    runs-on: ${{ inputs.environment == 'prod' && 'masterpoulet-prod-gke' || 'masterpoulet-dev-gke' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

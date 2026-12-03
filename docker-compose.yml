@@ -107,7 +107,7 @@ services:
         condition: service_healthy
     labels:
       - traefik.enable=true
-      - traefik.http.routers.web-proxy.rule=PathPrefix(`/api/pixels`)
+      - traefik.http.routers.web-proxy.rule=PathPrefix(`/api/pixels`) || PathPrefix(`/api/quota`)
       - traefik.http.routers.web-proxy.priority=10
       - traefik.http.services.web-proxy.loadbalancer.server.port=8080
     healthcheck:

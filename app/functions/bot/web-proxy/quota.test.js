@@ -46,6 +46,22 @@ describe("createQuota", () => {
     assert.deepEqual(await quota.check("111", 1), { status: "paused" });
   });
 
+  test("reads the admin override and what is left without an area", async () => {
+    const db = fakeFirestore();
+    await db.collection("limits").doc("111").set({ limit: 100 });
+    await db.collection("ratelimit").doc("111_100").set({ count: 20 });
+    const quota = createQuota({ db, now: () => NOW });
+    assert.deepEqual(await quota.read("111"), { paused: false, limit: 100, remaining: 80, resetInMs: 45000 });
+  });
+
+  test("reads nothing left, not a negative count, after the limit was lowered", async () => {
+    const db = fakeFirestore();
+    await db.collection("limits").doc("111").set({ limit: 5 });
+    await db.collection("ratelimit").doc("111_100").set({ count: 20 });
+    const quota = createQuota({ db, now: () => NOW });
+    assert.equal((await quota.read("111")).remaining, 0);
+  });
+
   test("never writes to Firestore", async () => {
     const db = fakeFirestore();
     await createQuota({ db, now: () => NOW }).check("111", 4);

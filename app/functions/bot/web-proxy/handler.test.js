@@ -17,7 +17,10 @@ function setup({ requestId, user = ALICE, authError, check = { status: "ok", acc
       assert.equal(header, "Bearer good-token");
       return user;
     },
-    quota: { check: async (userId, area) => { checks.push({ userId, area }); return check; } },
+    quota: {
+      check: async (userId, area) => { checks.push({ userId, area }); return check; },
+      read: async () => ({ paused: false, limit: 100, remaining: 64, resetInMs: 30000 })
+    },
     publish: async (event) => {
       if (publishError) throw publishError;
       published.push(event);
@@ -263,6 +266,34 @@ describe("web proxy trace record", () => {
     await quiet(() => handle(request("/nowhere", {})));
     await quiet(() => handle({ method: "GET", path: "/pixels" }));
     assert.equal(traces.length, 0);
+  });
+
+  test("answers the user's quota to a GET on /quota, without publishing or tracing", async () => {
+    const { handle, published, traces } = setup({ requestId: "req-1" });
+    const res = await handle({ method: "GET", path: "/api/quota", headers: { authorization: "Bearer good-token" } });
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), { limit: 100, remaining: 64, reset_in_ms: 30000, paused: false });
+    assert.equal(res.headers["cache-control"], "no-store");
+    assert.deepEqual(published, []);
+    assert.deepEqual(traces, []);
+  });
+
+  test("refuses a quota read without a valid token and any other method on /quota", async () => {
+    const { handle } = setup({ authError: new UnauthorizedError("bad token") });
+    const { result: res } = await quiet(() => handle({ method: "GET", path: "/quota", headers: {} }));
+    assert.equal(res.statusCode, 401);
+
+    const post = await handle(request("/quota", {}));
+    assert.equal(post.statusCode, 405);
+    assert.equal(post.headers.allow, "GET");
+  });
+
+  test("allows GET in the CORS preflight answer", async () => {
+    const { handle } = setup();
+    const res = await handle({ method: "OPTIONS", path: "/quota" });
+    assert.equal(res.statusCode, 204);
+    assert.match(res.headers["access-control-allow-methods"], /GET/);
   });
 
   test("lets the website read the request id across origins", async () => {

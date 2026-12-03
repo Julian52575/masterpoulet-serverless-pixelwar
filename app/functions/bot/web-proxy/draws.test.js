@@ -7,6 +7,8 @@ describe("routeOf", () => {
     ["/pixels", "pixel"],
     ["/pixels/", "pixel"],
     ["/api/pixels", "pixel"],
+    ["/quota", "quota"],
+    ["/api/quota", "quota"],
     ["/brush", null],
     ["/api/brush", null],
     ["/", null],

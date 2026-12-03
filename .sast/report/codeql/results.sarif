@@ -3001,7 +3001,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/frontend/src/App.tsx",
+                      "uri": "app/frontend/src/main.tsx",
                       "uriBaseId": "%SRCROOT%",
                       "index": 0
                     }
@@ -3030,7 +3030,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/frontend/src/setupTests.ts",
+                      "uri": "app/frontend/src/App.tsx",
                       "uriBaseId": "%SRCROOT%",
                       "index": 1
                     }
@@ -3059,7 +3059,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/frontend/src/main.tsx",
+                      "uri": "app/frontend/src/App.test.tsx",
                       "uriBaseId": "%SRCROOT%",
                       "index": 2
                     }
@@ -3088,7 +3088,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/frontend/src/App.test.tsx",
+                      "uri": "app/frontend/src/setupTests.ts",
                       "uriBaseId": "%SRCROOT%",
                       "index": 3
                     }
@@ -3204,7 +3204,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/authz.js",
+                      "uri": "app/functions/bot/admin-cmd/authz.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 7
                     }
@@ -3233,7 +3233,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/authz.test.js",
+                      "uri": "app/functions/bot/admin-cmd/authz.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 8
                     }
@@ -3349,7 +3349,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/config.test.js",
+                      "uri": "app/functions/bot/admin-cmd/discord.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 12
                     }
@@ -3378,7 +3378,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/discord.js",
+                      "uri": "app/functions/bot/admin-cmd/config.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 13
                     }
@@ -3668,7 +3668,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/limits.js",
+                      "uri": "app/functions/bot/admin-cmd/limits.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 23
                     }
@@ -3697,7 +3697,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/limits.test.js",
+                      "uri": "app/functions/bot/admin-cmd/limits.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 24
                     }
@@ -4103,7 +4103,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/worker.js",
+                      "uri": "app/functions/bot/admin-cmd/worker.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 38
                     }
@@ -4132,7 +4132,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/worker.test.js",
+                      "uri": "app/functions/bot/admin-cmd/worker.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 39
                     }
@@ -4741,7 +4741,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/discord-proxy/tracing.js",
+                      "uri": "app/functions/bot/discord-proxy/routing.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 60
                     }
@@ -4770,7 +4770,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/discord.js",
+                      "uri": "app/functions/bot/discord-proxy/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 61
                     }
@@ -4799,7 +4799,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/discord-proxy/routing.test.js",
+                      "uri": "app/functions/bot/draw-pixel/discord.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 62
                     }
@@ -4857,7 +4857,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/draw.js",
+                      "uri": "app/functions/bot/draw-pixel/draw-handler.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 64
                     }
@@ -4886,7 +4886,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/draw-handler.test.js",
+                      "uri": "app/functions/bot/draw-pixel/draw.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 65
                     }
@@ -5234,7 +5234,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/package.json",
+                      "uri": "app/functions/bot/draw-pixel/package-lock.json",
                       "uriBaseId": "%SRCROOT%",
                       "index": 77
                     }
@@ -5263,7 +5263,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/package-lock.json",
+                      "uri": "app/functions/bot/draw-pixel/package.json",
                       "uriBaseId": "%SRCROOT%",
                       "index": 78
                     }
@@ -5466,7 +5466,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/snowflake.js",
+                      "uri": "app/functions/bot/draw-pixel/snowflake.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 85
                     }
@@ -5495,7 +5495,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/snowflake.test.js",
+                      "uri": "app/functions/bot/draw-pixel/snowflake.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 86
                     }
@@ -5553,7 +5553,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/state.test.js",
+                      "uri": "app/functions/bot/draw-pixel/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 88
                     }
@@ -5582,7 +5582,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/trace-flow.test.js",
+                      "uri": "app/functions/bot/draw-pixel/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 89
                     }
@@ -5611,7 +5611,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/tracing.js",
+                      "uri": "app/functions/bot/draw-pixel/state.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 90
                     }
@@ -5669,7 +5669,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/worker.js",
+                      "uri": "app/functions/bot/draw-pixel/web-draw.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 92
                     }
@@ -5698,7 +5698,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/draw-pixel/web-draw.test.js",
+                      "uri": "app/functions/bot/draw-pixel/worker.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 93
                     }
@@ -6046,7 +6046,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/envelope.js",
+                      "uri": "app/functions/bot/get-canvas/envelope.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 105
                     }
@@ -6075,7 +6075,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/envelope.test.js",
+                      "uri": "app/functions/bot/get-canvas/envelope.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 106
                     }
@@ -6133,7 +6133,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/get-handler.test.js",
+                      "uri": "app/functions/bot/get-canvas/grid.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 108
                     }
@@ -6162,7 +6162,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/grid.js",
+                      "uri": "app/functions/bot/get-canvas/get-handler.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 109
                     }
@@ -6191,7 +6191,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/index.js",
+                      "uri": "app/functions/bot/get-canvas/handlers.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 110
                     }
@@ -6220,7 +6220,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/handlers.js",
+                      "uri": "app/functions/bot/get-canvas/index.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 111
                     }
@@ -6249,7 +6249,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/index.test.js",
+                      "uri": "app/functions/bot/get-canvas/index.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 112
                     }
@@ -6307,7 +6307,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/overview.test.js",
+                      "uri": "app/functions/bot/get-canvas/overview.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 114
                     }
@@ -6336,7 +6336,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/package-lock.json",
+                      "uri": "app/functions/bot/get-canvas/overview.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 115
                     }
@@ -6365,7 +6365,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/overview.js",
+                      "uri": "app/functions/bot/get-canvas/package-lock.json",
                       "uriBaseId": "%SRCROOT%",
                       "index": 116
                     }
@@ -6510,7 +6510,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/shared.test.js",
+                      "uri": "app/functions/bot/get-canvas/reply.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 121
                     }
@@ -6539,7 +6539,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/reply.test.js",
+                      "uri": "app/functions/bot/get-canvas/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 122
                     }
@@ -6626,7 +6626,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/tiles.js",
+                      "uri": "app/functions/bot/get-canvas/tiles.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 125
                     }
@@ -6655,7 +6655,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/tiles.test.js",
+                      "uri": "app/functions/bot/get-canvas/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 126
                     }
@@ -6684,7 +6684,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/trace-flow.test.js",
+                      "uri": "app/functions/bot/get-canvas/tiles.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 127
                     }
@@ -6887,7 +6887,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-notifier/cloudevent.test.js",
+                      "uri": "app/functions/bot/snapshot-notifier/config.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 134
                     }
@@ -6916,7 +6916,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-notifier/config.js",
+                      "uri": "app/functions/bot/snapshot-notifier/cloudevent.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 135
                     }
@@ -7380,7 +7380,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-notifier/tracing.js",
+                      "uri": "app/functions/bot/snapshot-notifier/webhook.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 151
                     }
@@ -7409,7 +7409,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-notifier/webhook.test.js",
+                      "uri": "app/functions/bot/snapshot-notifier/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 152
                     }
@@ -7844,7 +7844,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/png.js",
+                      "uri": "app/functions/bot/snapshot-worker/package.json",
                       "uriBaseId": "%SRCROOT%",
                       "index": 167
                     }
@@ -7873,7 +7873,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/package.json",
+                      "uri": "app/functions/bot/snapshot-worker/png.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 168
                     }
@@ -7902,7 +7902,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/snapshot.js",
+                      "uri": "app/functions/bot/snapshot-worker/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 169
                     }
@@ -7931,7 +7931,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/shared.test.js",
+                      "uri": "app/functions/bot/snapshot-worker/snapshot.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 170
                     }
@@ -8163,7 +8163,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/tracing.js",
+                      "uri": "app/functions/bot/snapshot-worker/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 178
                     }
@@ -8192,7 +8192,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-worker/trace-flow.test.js",
+                      "uri": "app/functions/bot/snapshot-worker/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 179
                     }
@@ -8279,7 +8279,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/config.js",
+                      "uri": "app/functions/bot/web-auth/config.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 182
                     }
@@ -8308,7 +8308,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/config.test.js",
+                      "uri": "app/functions/bot/web-auth/config.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 183
                     }
@@ -8424,7 +8424,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/index.test.js",
+                      "uri": "app/functions/bot/web-auth/index.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 187
                     }
@@ -8453,7 +8453,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/index.js",
+                      "uri": "app/functions/bot/web-auth/index.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 188
                     }
@@ -8598,7 +8598,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/shared.test.js",
+                      "uri": "app/functions/bot/web-auth/package.json",
                       "uriBaseId": "%SRCROOT%",
                       "index": 193
                     }
@@ -8627,7 +8627,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/package.json",
+                      "uri": "app/functions/bot/web-auth/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 194
                     }
@@ -8656,7 +8656,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/tracing.js",
+                      "uri": "app/functions/bot/web-proxy/auth.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 195
                     }
@@ -8685,7 +8685,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/auth.js",
+                      "uri": "app/functions/bot/web-auth/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 196
                     }
@@ -8801,7 +8801,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/correlation.js",
+                      "uri": "app/functions/bot/web-proxy/correlation.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 200
                     }
@@ -8830,7 +8830,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/correlation.test.js",
+                      "uri": "app/functions/bot/web-proxy/correlation.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 201
                     }
@@ -9120,7 +9120,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/logger.js",
+                      "uri": "app/functions/bot/web-proxy/limits.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 211
                     }
@@ -9149,7 +9149,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/limits.test.js",
+                      "uri": "app/functions/bot/web-proxy/logger.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 212
                     }
@@ -9323,7 +9323,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/quota.test.js",
+                      "uri": "app/functions/bot/web-proxy/quota.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 218
                     }
@@ -9352,7 +9352,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/quota.js",
+                      "uri": "app/functions/bot/web-proxy/quota.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 219
                     }
@@ -9439,7 +9439,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/state.test.js",
+                      "uri": "app/functions/bot/web-proxy/tracing.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 222
                     }
@@ -9468,7 +9468,7 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-proxy/tracing.js",
+                      "uri": "app/functions/bot/web-proxy/state.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 223
                     }
@@ -9525,7 +9525,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/get-handler.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 108
+                      "index": 109
                     }
                   }
                 }
@@ -9733,7 +9733,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/draw.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 64
+                      "index": 65
                     }
                   }
                 }
@@ -9759,7 +9759,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/tiles.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 126
+                      "index": 125
                     }
                   }
                 }
@@ -9785,7 +9785,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/handlers.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 111
+                      "index": 110
                     }
                   }
                 }
@@ -9915,7 +9915,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/tiles.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 125
+                      "index": 127
                     }
                   }
                 }
@@ -10019,7 +10019,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/correlation.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 200
+                      "index": 201
                     }
                   }
                 }
@@ -10097,7 +10097,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-auth/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 195
+                      "index": 196
                     }
                   }
                 }
@@ -10201,7 +10201,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-auth/config.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 183
+                      "index": 182
                     }
                   }
                 }
@@ -10227,7 +10227,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 127
+                      "index": 126
                     }
                   }
                 }
@@ -10435,7 +10435,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-worker/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 170
+                      "index": 169
                     }
                   }
                 }
@@ -10511,32 +10511,6 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/admin-cmd/index.test.js",
-                      "uriBaseId": "%SRCROOT%",
-                      "index": 22
-                    }
-                  }
-                }
-              ],
-              "message": {
-                "text": ""
-              },
-              "level": "none",
-              "descriptor": {
-                "id": "cli/expected-extracted-files/javascript",
-                "index": 0
-              },
-              "properties": {
-                "formattedMessage": {
-                  "text": ""
-                }
-              }
-            },
-            {
-              "locations": [
-                {
-                  "physicalLocation": {
-                    "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/state.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 87
@@ -10563,9 +10537,35 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
+                      "uri": "app/functions/bot/admin-cmd/index.test.js",
+                      "uriBaseId": "%SRCROOT%",
+                      "index": 22
+                    }
+                  }
+                }
+              ],
+              "message": {
+                "text": ""
+              },
+              "level": "none",
+              "descriptor": {
+                "id": "cli/expected-extracted-files/javascript",
+                "index": 0
+              },
+              "properties": {
+                "formattedMessage": {
+                  "text": ""
+                }
+              }
+            },
+            {
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/limits.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 23
+                      "index": 24
                     }
                   }
                 }
@@ -10591,7 +10591,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/quota.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 218
+                      "index": 219
                     }
                   }
                 }
@@ -10617,7 +10617,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/snowflake.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 85
+                      "index": 86
                     }
                   }
                 }
@@ -10773,7 +10773,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/auth.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 196
+                      "index": 195
                     }
                   }
                 }
@@ -10799,7 +10799,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 89
+                      "index": 88
                     }
                   }
                 }
@@ -10929,7 +10929,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-worker/png.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 167
+                      "index": 168
                     }
                   }
                 }
@@ -10955,7 +10955,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/grid.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 109
+                      "index": 108
                     }
                   }
                 }
@@ -11137,7 +11137,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-worker/trace-flow.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 179
+                      "index": 178
                     }
                   }
                 }
@@ -11163,7 +11163,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/limits.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 24
+                      "index": 23
                     }
                   }
                 }
@@ -11241,7 +11241,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/limits.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 212
+                      "index": 211
                     }
                   }
                 }
@@ -11267,7 +11267,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/draw-handler.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 65
+                      "index": 64
                     }
                   }
                 }
@@ -11579,33 +11579,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/envelope.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 106
-                    }
-                  }
-                }
-              ],
-              "message": {
-                "text": ""
-              },
-              "level": "none",
-              "descriptor": {
-                "id": "cli/expected-extracted-files/javascript",
-                "index": 0
-              },
-              "properties": {
-                "formattedMessage": {
-                  "text": ""
-                }
-              }
-            },
-            {
-              "locations": [
-                {
-                  "physicalLocation": {
-                    "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/index.js",
-                      "uriBaseId": "%SRCROOT%",
-                      "index": 110
+                      "index": 105
                     }
                   }
                 }
@@ -11655,9 +11629,35 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
+                      "uri": "app/functions/bot/get-canvas/index.js",
+                      "uriBaseId": "%SRCROOT%",
+                      "index": 112
+                    }
+                  }
+                }
+              ],
+              "message": {
+                "text": ""
+              },
+              "level": "none",
+              "descriptor": {
+                "id": "cli/expected-extracted-files/javascript",
+                "index": 0
+              },
+              "properties": {
+                "formattedMessage": {
+                  "text": ""
+                }
+              }
+            },
+            {
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/logger.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 211
+                      "index": 212
                     }
                   }
                 }
@@ -11683,7 +11683,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 121
+                      "index": 122
                     }
                   }
                 }
@@ -11709,7 +11709,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 223
+                      "index": 222
                     }
                   }
                 }
@@ -11839,7 +11839,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/envelope.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 105
+                      "index": 106
                     }
                   }
                 }
@@ -11865,7 +11865,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 90
+                      "index": 89
                     }
                   }
                 }
@@ -11917,7 +11917,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/authz.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 7
+                      "index": 8
                     }
                   }
                 }
@@ -12203,7 +12203,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/reply.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 122
+                      "index": 121
                     }
                   }
                 }
@@ -12359,7 +12359,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-auth/shared.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 193
+                      "index": 194
                     }
                   }
                 }
@@ -12385,7 +12385,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-auth/index.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 188
+                      "index": 187
                     }
                   }
                 }
@@ -12411,7 +12411,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/discord-proxy/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 60
+                      "index": 61
                     }
                   }
                 }
@@ -12463,7 +12463,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-auth/config.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 182
+                      "index": 183
                     }
                   }
                 }
@@ -12567,7 +12567,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-notifier/cloudevent.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 134
+                      "index": 135
                     }
                   }
                 }
@@ -12697,7 +12697,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/config.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 12
+                      "index": 13
                     }
                   }
                 }
@@ -12801,7 +12801,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/web-draw.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 93
+                      "index": 92
                     }
                   }
                 }
@@ -12905,7 +12905,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/overview.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 114
+                      "index": 115
                     }
                   }
                 }
@@ -13191,7 +13191,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/state.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 222
+                      "index": 223
                     }
                   }
                 }
@@ -13217,7 +13217,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/worker.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 38
+                      "index": 39
                     }
                   }
                 }
@@ -13243,7 +13243,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/snowflake.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 86
+                      "index": 85
                     }
                   }
                 }
@@ -13269,7 +13269,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/state.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 88
+                      "index": 90
                     }
                   }
                 }
@@ -13321,7 +13321,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/correlation.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 201
+                      "index": 200
                     }
                   }
                 }
@@ -13347,7 +13347,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/worker.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 92
+                      "index": 93
                     }
                   }
                 }
@@ -13373,7 +13373,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/draw-pixel/discord.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 61
+                      "index": 62
                     }
                   }
                 }
@@ -13529,7 +13529,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-worker/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 178
+                      "index": 179
                     }
                   }
                 }
@@ -13659,7 +13659,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/web-proxy/quota.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 219
+                      "index": 218
                     }
                   }
                 }
@@ -13711,7 +13711,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-notifier/config.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 135
+                      "index": 134
                     }
                   }
                 }
@@ -13893,33 +13893,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-notifier/webhook.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 152
-                    }
-                  }
-                }
-              ],
-              "message": {
-                "text": ""
-              },
-              "level": "none",
-              "descriptor": {
-                "id": "cli/expected-extracted-files/javascript",
-                "index": 0
-              },
-              "properties": {
-                "formattedMessage": {
-                  "text": ""
-                }
-              }
-            },
-            {
-              "locations": [
-                {
-                  "physicalLocation": {
-                    "artifactLocation": {
-                      "uri": "app/functions/bot/get-canvas/canvas.js",
-                      "uriBaseId": "%SRCROOT%",
-                      "index": 97
+                      "index": 151
                     }
                   }
                 }
@@ -13946,6 +13920,32 @@
                       "uri": "app/functions/bot/discord-proxy/interaction.test.js",
                       "uriBaseId": "%SRCROOT%",
                       "index": 49
+                    }
+                  }
+                }
+              ],
+              "message": {
+                "text": ""
+              },
+              "level": "none",
+              "descriptor": {
+                "id": "cli/expected-extracted-files/javascript",
+                "index": 0
+              },
+              "properties": {
+                "formattedMessage": {
+                  "text": ""
+                }
+              }
+            },
+            {
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "app/functions/bot/get-canvas/canvas.js",
+                      "uriBaseId": "%SRCROOT%",
+                      "index": 97
                     }
                   }
                 }
@@ -14049,7 +14049,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-notifier/tracing.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 151
+                      "index": 152
                     }
                   }
                 }
@@ -14075,7 +14075,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/snapshot-worker/snapshot.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 169
+                      "index": 170
                     }
                   }
                 }
@@ -14179,7 +14179,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/index.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 112
+                      "index": 111
                     }
                   }
                 }
@@ -14385,9 +14385,9 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/snapshot-notifier/config.test.js",
+                      "uri": "app/functions/bot/web-auth/index.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 136
+                      "index": 188
                     }
                   }
                 }
@@ -14411,9 +14411,9 @@
                 {
                   "physicalLocation": {
                     "artifactLocation": {
-                      "uri": "app/functions/bot/web-auth/index.test.js",
+                      "uri": "app/functions/bot/snapshot-notifier/config.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 187
+                      "index": 136
                     }
                   }
                 }
@@ -14465,7 +14465,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/get-canvas/overview.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 116
+                      "index": 114
                     }
                   }
                 }
@@ -14517,7 +14517,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/worker.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 39
+                      "index": 38
                     }
                   }
                 }
@@ -14543,7 +14543,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/authz.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 8
+                      "index": 7
                     }
                   }
                 }
@@ -14569,7 +14569,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/discord-proxy/routing.test.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 62
+                      "index": 60
                     }
                   }
                 }
@@ -14621,7 +14621,7 @@
                     "artifactLocation": {
                       "uri": "app/functions/bot/admin-cmd/discord.js",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 13
+                      "index": 12
                     }
                   }
                 }
@@ -14777,7 +14777,7 @@
                     "artifactLocation": {
                       "uri": "app/frontend/src/App.test.tsx",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 3
+                      "index": 2
                     }
                   }
                 }
@@ -14803,7 +14803,7 @@
                     "artifactLocation": {
                       "uri": "app/frontend/src/main.tsx",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 2
+                      "index": 0
                     }
                   }
                 }
@@ -14829,7 +14829,7 @@
                     "artifactLocation": {
                       "uri": "app/frontend/src/setupTests.ts",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 1
+                      "index": 3
                     }
                   }
                 }
@@ -14881,7 +14881,7 @@
                     "artifactLocation": {
                       "uri": "app/frontend/src/App.tsx",
                       "uriBaseId": "%SRCROOT%",
-                      "index": 0
+                      "index": 1
                     }
                   }
                 }
@@ -14905,7 +14905,7 @@
                 "text": ""
               },
               "level": "none",
-              "timeUtc": "2026-12-03T21:04:45.873Z",
+              "timeUtc": "2026-12-03T21:09:28.745Z",
               "descriptor": {
                 "id": "codeql-action/overlay-disabled",
                 "index": 2
@@ -14927,28 +14927,28 @@
       "artifacts": [
         {
           "location": {
-            "uri": "app/frontend/src/App.tsx",
+            "uri": "app/frontend/src/main.tsx",
             "uriBaseId": "%SRCROOT%",
             "index": 0
           }
         },
         {
           "location": {
-            "uri": "app/frontend/src/setupTests.ts",
+            "uri": "app/frontend/src/App.tsx",
             "uriBaseId": "%SRCROOT%",
             "index": 1
           }
         },
         {
           "location": {
-            "uri": "app/frontend/src/main.tsx",
+            "uri": "app/frontend/src/App.test.tsx",
             "uriBaseId": "%SRCROOT%",
             "index": 2
           }
         },
         {
           "location": {
-            "uri": "app/frontend/src/App.test.tsx",
+            "uri": "app/frontend/src/setupTests.ts",
             "uriBaseId": "%SRCROOT%",
             "index": 3
           }
@@ -14976,14 +14976,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/authz.js",
+            "uri": "app/functions/bot/admin-cmd/authz.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 7
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/authz.test.js",
+            "uri": "app/functions/bot/admin-cmd/authz.js",
             "uriBaseId": "%SRCROOT%",
             "index": 8
           }
@@ -15011,14 +15011,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/config.test.js",
+            "uri": "app/functions/bot/admin-cmd/discord.js",
             "uriBaseId": "%SRCROOT%",
             "index": 12
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/discord.js",
+            "uri": "app/functions/bot/admin-cmd/config.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 13
           }
@@ -15088,14 +15088,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/limits.js",
+            "uri": "app/functions/bot/admin-cmd/limits.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 23
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/limits.test.js",
+            "uri": "app/functions/bot/admin-cmd/limits.js",
             "uriBaseId": "%SRCROOT%",
             "index": 24
           }
@@ -15193,14 +15193,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/worker.js",
+            "uri": "app/functions/bot/admin-cmd/worker.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 38
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/admin-cmd/worker.test.js",
+            "uri": "app/functions/bot/admin-cmd/worker.js",
             "uriBaseId": "%SRCROOT%",
             "index": 39
           }
@@ -15347,21 +15347,21 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/discord-proxy/tracing.js",
+            "uri": "app/functions/bot/discord-proxy/routing.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 60
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/discord.js",
+            "uri": "app/functions/bot/discord-proxy/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 61
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/discord-proxy/routing.test.js",
+            "uri": "app/functions/bot/draw-pixel/discord.js",
             "uriBaseId": "%SRCROOT%",
             "index": 62
           }
@@ -15375,14 +15375,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/draw.js",
+            "uri": "app/functions/bot/draw-pixel/draw-handler.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 64
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/draw-handler.test.js",
+            "uri": "app/functions/bot/draw-pixel/draw.js",
             "uriBaseId": "%SRCROOT%",
             "index": 65
           }
@@ -15466,14 +15466,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/package.json",
+            "uri": "app/functions/bot/draw-pixel/package-lock.json",
             "uriBaseId": "%SRCROOT%",
             "index": 77
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/package-lock.json",
+            "uri": "app/functions/bot/draw-pixel/package.json",
             "uriBaseId": "%SRCROOT%",
             "index": 78
           }
@@ -15522,14 +15522,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/snowflake.js",
+            "uri": "app/functions/bot/draw-pixel/snowflake.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 85
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/snowflake.test.js",
+            "uri": "app/functions/bot/draw-pixel/snowflake.js",
             "uriBaseId": "%SRCROOT%",
             "index": 86
           }
@@ -15543,21 +15543,21 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/state.test.js",
+            "uri": "app/functions/bot/draw-pixel/trace-flow.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 88
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/trace-flow.test.js",
+            "uri": "app/functions/bot/draw-pixel/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 89
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/tracing.js",
+            "uri": "app/functions/bot/draw-pixel/state.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 90
           }
@@ -15571,14 +15571,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/worker.js",
+            "uri": "app/functions/bot/draw-pixel/web-draw.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 92
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/draw-pixel/web-draw.test.js",
+            "uri": "app/functions/bot/draw-pixel/worker.js",
             "uriBaseId": "%SRCROOT%",
             "index": 93
           }
@@ -15662,14 +15662,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/envelope.js",
+            "uri": "app/functions/bot/get-canvas/envelope.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 105
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/envelope.test.js",
+            "uri": "app/functions/bot/get-canvas/envelope.js",
             "uriBaseId": "%SRCROOT%",
             "index": 106
           }
@@ -15683,35 +15683,35 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/get-handler.test.js",
+            "uri": "app/functions/bot/get-canvas/grid.js",
             "uriBaseId": "%SRCROOT%",
             "index": 108
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/grid.js",
+            "uri": "app/functions/bot/get-canvas/get-handler.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 109
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/index.js",
+            "uri": "app/functions/bot/get-canvas/handlers.js",
             "uriBaseId": "%SRCROOT%",
             "index": 110
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/handlers.js",
+            "uri": "app/functions/bot/get-canvas/index.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 111
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/index.test.js",
+            "uri": "app/functions/bot/get-canvas/index.js",
             "uriBaseId": "%SRCROOT%",
             "index": 112
           }
@@ -15725,21 +15725,21 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/overview.test.js",
+            "uri": "app/functions/bot/get-canvas/overview.js",
             "uriBaseId": "%SRCROOT%",
             "index": 114
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/package-lock.json",
+            "uri": "app/functions/bot/get-canvas/overview.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 115
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/overview.js",
+            "uri": "app/functions/bot/get-canvas/package-lock.json",
             "uriBaseId": "%SRCROOT%",
             "index": 116
           }
@@ -15774,14 +15774,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/shared.test.js",
+            "uri": "app/functions/bot/get-canvas/reply.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 121
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/reply.test.js",
+            "uri": "app/functions/bot/get-canvas/shared.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 122
           }
@@ -15802,21 +15802,21 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/tiles.js",
+            "uri": "app/functions/bot/get-canvas/tiles.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 125
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/tiles.test.js",
+            "uri": "app/functions/bot/get-canvas/trace-flow.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 126
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/get-canvas/trace-flow.test.js",
+            "uri": "app/functions/bot/get-canvas/tiles.js",
             "uriBaseId": "%SRCROOT%",
             "index": 127
           }
@@ -15865,14 +15865,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-notifier/cloudevent.test.js",
+            "uri": "app/functions/bot/snapshot-notifier/config.js",
             "uriBaseId": "%SRCROOT%",
             "index": 134
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-notifier/config.js",
+            "uri": "app/functions/bot/snapshot-notifier/cloudevent.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 135
           }
@@ -15984,14 +15984,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-notifier/tracing.js",
+            "uri": "app/functions/bot/snapshot-notifier/webhook.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 151
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-notifier/webhook.test.js",
+            "uri": "app/functions/bot/snapshot-notifier/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 152
           }
@@ -16096,28 +16096,28 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/png.js",
+            "uri": "app/functions/bot/snapshot-worker/package.json",
             "uriBaseId": "%SRCROOT%",
             "index": 167
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/package.json",
+            "uri": "app/functions/bot/snapshot-worker/png.js",
             "uriBaseId": "%SRCROOT%",
             "index": 168
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/snapshot.js",
+            "uri": "app/functions/bot/snapshot-worker/shared.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 169
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/shared.test.js",
+            "uri": "app/functions/bot/snapshot-worker/snapshot.js",
             "uriBaseId": "%SRCROOT%",
             "index": 170
           }
@@ -16173,14 +16173,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/tracing.js",
+            "uri": "app/functions/bot/snapshot-worker/trace-flow.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 178
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/snapshot-worker/trace-flow.test.js",
+            "uri": "app/functions/bot/snapshot-worker/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 179
           }
@@ -16201,14 +16201,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/config.js",
+            "uri": "app/functions/bot/web-auth/config.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 182
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/config.test.js",
+            "uri": "app/functions/bot/web-auth/config.js",
             "uriBaseId": "%SRCROOT%",
             "index": 183
           }
@@ -16236,14 +16236,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/index.test.js",
+            "uri": "app/functions/bot/web-auth/index.js",
             "uriBaseId": "%SRCROOT%",
             "index": 187
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/index.js",
+            "uri": "app/functions/bot/web-auth/index.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 188
           }
@@ -16278,28 +16278,28 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/shared.test.js",
+            "uri": "app/functions/bot/web-auth/package.json",
             "uriBaseId": "%SRCROOT%",
             "index": 193
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/package.json",
+            "uri": "app/functions/bot/web-auth/shared.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 194
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-auth/tracing.js",
+            "uri": "app/functions/bot/web-proxy/auth.js",
             "uriBaseId": "%SRCROOT%",
             "index": 195
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/auth.js",
+            "uri": "app/functions/bot/web-auth/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 196
           }
@@ -16327,14 +16327,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/correlation.js",
+            "uri": "app/functions/bot/web-proxy/correlation.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 200
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/correlation.test.js",
+            "uri": "app/functions/bot/web-proxy/correlation.js",
             "uriBaseId": "%SRCROOT%",
             "index": 201
           }
@@ -16404,14 +16404,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/logger.js",
+            "uri": "app/functions/bot/web-proxy/limits.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 211
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/limits.test.js",
+            "uri": "app/functions/bot/web-proxy/logger.js",
             "uriBaseId": "%SRCROOT%",
             "index": 212
           }
@@ -16453,14 +16453,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/quota.test.js",
+            "uri": "app/functions/bot/web-proxy/quota.js",
             "uriBaseId": "%SRCROOT%",
             "index": 218
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/quota.js",
+            "uri": "app/functions/bot/web-proxy/quota.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 219
           }
@@ -16481,14 +16481,14 @@
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/state.test.js",
+            "uri": "app/functions/bot/web-proxy/tracing.js",
             "uriBaseId": "%SRCROOT%",
             "index": 222
           }
         },
         {
           "location": {
-            "uri": "app/functions/bot/web-proxy/tracing.js",
+            "uri": "app/functions/bot/web-proxy/state.test.js",
             "uriBaseId": "%SRCROOT%",
             "index": 223
           }
@@ -16535,7 +16535,7 @@
         "codeqlConfigSummary": {
           "disableDefaultQueries": false
         },
-        "jobRunUuid": "00c0ccb8-b5af-45c3-9834-f3d3a2a3c2de"
+        "jobRunUuid": "d82a5857-3405-4625-9c52-e7c889564553"
       }
     }
   ]

@@ -30,7 +30,10 @@ locals {
     "roles/iam.serviceAccountAdmin",
     "roles/iam.serviceAccountUser",
     "roles/resourcemanager.projectIamAdmin",
-    "roles/logging.configWriter", # trace record bucket, sink, exclusion and metric (serverless/functions/logging.tf)
+    "roles/logging.configWriter",                 # trace record bucket, sink, exclusion and metric (serverless/functions/logging.tf)
+    "roles/monitoring.dashboardEditor",           # dashboards (serverless/functions/dashboards.tf, gke/monitoring.tf)
+    "roles/monitoring.alertPolicyEditor",         # alert policies (serverless/functions/alerts.tf, gke/monitoring.tf)
+    "roles/monitoring.notificationChannelEditor", # the Discord alert channel (serverless/functions/alerts.tf)
   ]
 }
 

@@ -3,7 +3,7 @@ locals {
     "cloudfunctions", "run", "cloudbuild", "artifactregistry", "eventarc",
     "pubsub", "firestore", "storage", "secretmanager", "cloudscheduler",
     "apigateway", "servicemanagement", "servicecontrol", "iamcredentials",
-    "firebase", "firebaserules", "logging", "cloudtrace", "telemetry",
+    "firebase", "firebaserules", "logging", "monitoring", "cloudtrace", "telemetry",
   ]
 }
 

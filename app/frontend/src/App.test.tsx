@@ -315,6 +315,46 @@ describe('App', () => {
     expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('25 px buffered')
   })
 
+  it('reads the limit an admin set at login and draws a brush up to it', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies['/api/quota'] = { body: { limit: 100, remaining: 100, reset_in_ms: 30000, paused: false } }
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('100/100 px'))
+    // Nothing used yet: no window to count down.
+    await waitFor(() => expect(screen.queryByLabelText('Quota reset countdown')).toBeNull())
+    expect(calls('/api/quota')[0][1]).toMatchObject({ headers: { Authorization: 'Bearer tok' } })
+
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '5' } })
+    click()
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(25))
+  })
+
+  it('resumes a buffer waiting out the old limit once a read shows it was raised', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies['/api/quota'] = { body: { limit: 20, remaining: 0, reset_in_ms: 60000, paused: false } }
+    const { click } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('0/20 px'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
+    fireEvent.change(screen.getByLabelText('Brush'), { target: { value: '2' } })
+    click()
+    expect(await screen.findByLabelText('Buffered pixels')).toHaveTextContent('4 px buffered')
+    expect(calls('/api/pixels')).toHaveLength(0)
+
+    replies['/api/quota'] = { body: { limit: 100, remaining: 100, reset_in_ms: 59000, paused: false } }
+    replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 100, remaining: 99, reset_in_ms: 59000 } }
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(calls('/api/pixels')).toHaveLength(4))
+    expect(screen.getByLabelText('Pixels left')).toHaveTextContent('/100 px')
+  })
+
+  it('does not read the quota while logged out', async () => {
+    await setup()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls('/api/quota')).toHaveLength(0)
+  })
+
   it('clears the buffer when its count is clicked', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
     replies['/api/pixels'] = { status: 429, body: { limit: 20, retry_after: 60, reset_in_ms: 60000 } }

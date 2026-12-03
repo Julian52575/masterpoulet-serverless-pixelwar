@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LIMIT, formatCountdown, isLimited, quotaFromReply, remainingAt } from './quota'
+import { DEFAULT_LIMIT, formatCountdown, isLimited, quotaFromRead, quotaFromReply, remainingAt } from './quota'
 
 describe('quota', () => {
   it('reads a 202 reply relative to when it arrived', () => {
@@ -18,6 +18,15 @@ describe('quota', () => {
   it('ignores replies from a backend without the quota fields', () => {
     expect(quotaFromReply(202, { accepted: 1 }, 0)).toBeNull()
     expect(quotaFromReply(202, null, 0)).toBeNull()
+  })
+
+  it('reads a quota read, with no window while nothing is used', () => {
+    expect(quotaFromRead({ limit: 100, remaining: 60, reset_in_ms: 30000 }, 1000)).toEqual({ limit: 100, remaining: 60, resetAt: 31000 })
+    const fresh = quotaFromRead({ limit: 100, remaining: 100, reset_in_ms: 30000 }, 1000)!
+    expect(fresh.resetAt).toBe(1000)
+    expect(remainingAt(fresh, 1000)).toBe(100)
+    expect(quotaFromRead({ limit: 100 }, 0)).toBeNull()
+    expect(quotaFromRead(null, 0)).toBeNull()
   })
 
   it('refills when the window ends', () => {

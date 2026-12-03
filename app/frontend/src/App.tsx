@@ -26,7 +26,7 @@ import { cellsToPaint, colorAt, type Stroke } from './brush'
 import { shapeCells, type Brush } from './shapes'
 import { ImageError, loadImage, stampStroke, svgRaster, toStamp, type ImageSource, type Stamp } from './image'
 import { countCells, enqueue, nextPixel, settle, type Pending, type PixelBody } from './buffer'
-import { clock, DEFAULT_LIMIT, isLimited, quotaFromReply, remainingAt, type Quota } from './quota'
+import { clock, DEFAULT_LIMIT, isLimited, QUOTA_POLL_MS, quotaFromRead, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
 import { MAX_DRAWS, type Draw } from './DrawFeed'
 import { loadView, saveView } from './view'
@@ -185,6 +185,8 @@ export default function App({
   const drawKey = useRef(draws.reduce((max, d) => Math.max(max, d.key), 0))
   const [profile, setProfile] = useState<Profile | null>(null)
   const [quota, setQuota] = useState<Quota | null>(null)
+  // Bumped by every draw: a quota read that started before one is older than its reply.
+  const drawSeq = useRef(0)
   const [buffered, setBuffered] = useState(false)
   // In memory only: a refresh drops what was not sent yet.
   const [queue, setQueue] = useState<Pending[]>([])
@@ -291,6 +293,33 @@ export default function App({
       live = false
     }
   }, [token])
+
+  // Draw replies only tell the limit after a draw, so a raised limit would stay unseen while the
+  // user waits out the old one: read it at login and every QUOTA_POLL_MS while the tab is visible.
+  useEffect(() => {
+    if (!token) return
+    let live = true
+    const read = async () => {
+      if (document.hidden) return
+      const seq = drawSeq.current
+      try {
+        const res = await fetch(`${apiBase}/api/quota`, { headers: { Authorization: `Bearer ${token}` } })
+        if (!res.ok) return
+        const next = quotaFromRead(await res.json().catch(() => null), clock())
+        if (live && next && seq === drawSeq.current) setQuota(next)
+      } catch {
+        // The next poll or draw reply catches up.
+      }
+    }
+    read()
+    const timer = window.setInterval(read, QUOTA_POLL_MS)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [token, apiBase])
 
   useEffect(() => {
     gridsRef.current = grids
@@ -666,6 +695,7 @@ export default function App({
   // Shared by direct and buffered draws: handles logout, pause and the quota a reply reports.
   // The one drawing route: a brush is several of these. Handles logout, pause and the quota a reply reports.
   const postDraw = async (body: PixelBody) => {
+    drawSeq.current++
     const res = await fetch(`${apiBase}/api/pixels`, {
       method: 'POST',
       headers: {

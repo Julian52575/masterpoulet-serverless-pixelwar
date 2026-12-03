@@ -1,9 +1,11 @@
+# Build from app/functions, for the shared package: docker build -f bot/snapshot-worker/Dockerfile .
 FROM node:24-slim
-WORKDIR /app
+WORKDIR /functions/bot/snapshot-worker
 ENV NODE_ENV=production
-COPY package.json package-lock.json ./
+COPY shared /functions/shared
+COPY bot/snapshot-worker/package.json bot/snapshot-worker/package-lock.json bot/snapshot-worker/.npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
-COPY local.js worker.js envelope.js logger.js png.js render.js state.js storage.js snapshot.js config.js ./
+COPY bot/snapshot-worker .
 USER node
 ENV PORT=8080
 EXPOSE 8080

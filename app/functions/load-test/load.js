@@ -1,14 +1,10 @@
 const { randomBytes } = require("node:crypto");
 
-const ROUTES = { pixel: "/pixels", brush: "/brush" };
 const GRID = 10000;
-const MAX_BRUSH = 16;
 const DEFAULTS = {
   requests: 200,
   concurrency: 20,
   rate: 0,
-  route: "pixel",
-  size: 4,
   x: 0,
   y: 0,
   width: 256,
@@ -23,8 +19,6 @@ Options:
   --requests <n>      number of draws to send (default ${DEFAULTS.requests})
   --concurrency <n>   draws in flight at the same time (default ${DEFAULTS.concurrency})
   --rate <n>          maximum draws started per second, 0 = no limit (default ${DEFAULTS.rate})
-  --route <name>      pixel or brush (default ${DEFAULTS.route})
-  --size <n>          brush size, 1 to ${MAX_BRUSH} (default ${DEFAULTS.size})
   --x <n> --y <n>     top-left corner of the drawing zone (default ${DEFAULTS.x},${DEFAULTS.y})
   --width <n>         side of the square drawing zone (default ${DEFAULTS.width})
   --timeout <s>       seconds before a draw is counted as failed (default ${DEFAULTS.timeout})
@@ -69,9 +63,6 @@ function parseOptions(argv, env = {}) {
     throw new UsageError("--url must use https (tokens must not travel in clear text)");
   }
 
-  const route = raw.route ?? DEFAULTS.route;
-  if (!Object.hasOwn(ROUTES, route)) throw new UsageError("--route must be pixel or brush");
-
   const tokens = readTokens(env);
   if (tokens.length === 0) throw new UsageError("set PIXELWAR_TOKENS to one or more Discord access tokens, separated by commas");
 
@@ -80,11 +71,9 @@ function parseOptions(argv, env = {}) {
   return {
     url: url.href.replace(/\/+$/, ""),
     tokens,
-    route,
     requests: wholeNumber("requests", raw.requests ?? DEFAULTS.requests, 1, 1000000),
     concurrency: wholeNumber("concurrency", raw.concurrency ?? DEFAULTS.concurrency, 1, 1000),
     rate: wholeNumber("rate", raw.rate ?? DEFAULTS.rate, 0, 10000),
-    size: wholeNumber("size", raw.size ?? DEFAULTS.size, 1, MAX_BRUSH),
     x,
     y,
     width: wholeNumber("width", raw.width ?? DEFAULTS.width, 1, GRID - Math.max(x, y)),
@@ -103,9 +92,8 @@ function planDraw(index, options, random = Math.random) {
     y: options.y + pick(),
     color: `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, "0")}`
   };
-  if (options.route === "brush") body.size = options.size;
   return {
-    url: `${options.url}${ROUTES[options.route]}`,
+    url: `${options.url}/pixels`,
     token: options.tokens[index % options.tokens.length],
     body
   };

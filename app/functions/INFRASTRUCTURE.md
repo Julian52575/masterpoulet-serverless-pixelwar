@@ -25,7 +25,7 @@ Website ◄── Firestore listeners (pixels, state/canvas), read only, protect
 
 ## 3. Cloud Functions (2nd gen)
 
-All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below (its `.gcloudignore` keeps tests out), one dedicated service account each (section 8).
+All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8).
 
 | Function | Source | Entry point | Called by | Memory | Timeout |
 |---|---|---|---|---|---|
@@ -135,9 +135,17 @@ The message is always the same: the worker takes the snapshot id and time from t
 
 - Firestore database `(default)` in **native mode** (the Firebase web SDK uses the default database).
 - **TTL policies** (`google_firestore_field` with `ttl_config`): collection `ratelimit`, field `expires_at`; collection `processed`, field `expires_at`.
-- No composite index: every query uses the automatic single-field indexes.
+- One composite index, `google_firestore_index` on `pixels (tile ASC, x ASC)`, for the website's live strips; every other query uses the automatic single-field indexes.
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
 - **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
+
+### Trace records in Cloud Logging (`infra/serverless/functions/logging.tf`)
+
+- Log bucket **`pixelwar-traces`** (`global`, retention **7 days**, Log Analytics enabled).
+- Sink `pixelwar-traces` routing `jsonPayload.message="trace record"` to it, and the exclusion `pixelwar-traces-not-in-default` keeping those lines out of `_Default` (30 days).
+- Log-based metric `pixelwar/request_failures` (trace records with `outcome.ok=false`, labels `service` and `reason`).
+- Shared saved queries (`google_logging_saved_query`): two Logs Explorer filters (all trace records, failures) and four Log Analytics queries from `queries/*.sql` (requests of the last day, lines of the latest requests, admin commands, failures by service and reason).
+- The deployer needs `roles/logging.configWriter` (granted in `infra/bootstrap`), plus the custom role `pixelwarSavedQueryWriter` (`logging.queries.share`, `*Shared`, `usePrivate`) for the saved queries: among the predefined logging roles, only `roles/logging.admin` can share them. Readers need read access to the bucket's view, e.g. `roles/logging.viewAccessor`.
 
 ## 8. Service accounts and IAM
 
@@ -187,13 +195,12 @@ One API Gateway (OpenAPI 2.0 config). Each route calls its function with `x-goog
 | `GET /api/auth/login` | web-auth | the answer is a `302` with `Set-Cookie`: pass both through |
 | `GET /api/auth/callback` | web-auth | forward the query string (`code`, `state`) and the `Cookie` header |
 | `POST /api/pixels` | web-proxy | the browser's `Authorization` header must reach the function (see below) |
-| `POST /api/brush` | web-proxy | same |
 
 With `jwt_audience`, the gateway puts **its own** Google ID token in `Authorization` and moves the browser's header to `X-Forwarded-Authorization`. web-proxy reads `X-Forwarded-Authorization` first and falls back to `Authorization`, so this works as is; do not strip that header.
 
-No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` and `/api/brush` is advised: each new token costs one call to Discord.
+No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` is advised: each new token costs one call to Discord.
 
-The gateway does not handle CORS preflights here: serve the website from the same host as the API (for example a load balancer with the static site and the gateway behind it), or add the CORS settings at that level.
+CORS: the website (Firebase Hosting) is served from another origin than the gateway. The OpenAPI config sets `allowCors: true` and declares `OPTIONS` on every path, so the gateway answers preflights; `web-proxy` also adds `access-control-*` headers (any origin, since the API uses a bearer token and no cookies).
 
 ## 11. Discord portal (by hand)
 

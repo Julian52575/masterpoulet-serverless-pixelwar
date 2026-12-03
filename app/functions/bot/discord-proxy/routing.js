@@ -4,6 +4,7 @@ function toSnapshotRequest(command, requestedAt) {
   return {
     type: SNAPSHOT_REQUESTED,
     snapshot_id: command.interaction_id ?? command.correlation_id,
+    request_id: command.request_id,
     requested_at: requestedAt.toISOString(),
     requested_by: command.user_id,
     application_id: command.application_id,

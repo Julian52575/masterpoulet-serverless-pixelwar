@@ -9,6 +9,28 @@ key file.
 backend, so CI does not pick it up. The pipeline cannot create the identity it
 logs in with, and it must not be able to change its own permissions.
 
+## What it deploys
+
+```mermaid
+flowchart TB
+  GH["GitHub Actions OIDC<br/>token.actions.githubusercontent.com"]
+  subgraph GCP["GCP project"]
+    APIs["APIs: iam, iamcredentials, sts,<br/>cloudresourcemanager, serviceusage, storage"]
+    Pool[Workload Identity Pool 'GitHub Actions']
+    Prov["OIDC provider<br/>condition: repository (+ environment)"]
+    SA[deployer service account]
+    Roles["~21 project roles<br/>network, container, functions, run, pubsub,<br/>firestore, firebase, secrets, apigateway,<br/>scheduler, storage, IAM, logging.configWriter"]
+    Custom["Custom role pixelwarSavedQueryWriter<br/>shared Cloud Logging saved queries"]
+    State[("GCS state bucket<br/>versioned, public access blocked")]
+  end
+  GH --> Prov --> Pool
+  Pool -- "workloadIdentityUser<br/>(principalSet by repo)" --> SA
+  SA --> Roles & Custom
+  SA -- "reads/writes tfstate" --> State
+  Out[["Outputs → gh variables<br/>WIF_PROVIDER, DEPLOYER_SA, state_bucket"]]
+  SA -.-> Out
+```
+
 ## Apply (once per project)
 
 ```bash

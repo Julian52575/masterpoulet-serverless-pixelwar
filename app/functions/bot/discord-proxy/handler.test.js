@@ -12,6 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 
 let published;
 let failPublish;
+let traces = [];
+const RECEIVED = new Date("2026-11-28T10:00:00.000Z");
 
 const handler = createHandler({
   publish: async (event) => {
@@ -19,7 +21,9 @@ const handler = createHandler({
     published.push(event);
     return `message-${published.length}`;
   },
-  isAdmin: (command) => command.roles.includes("900")
+  isAdmin: (command) => command.roles.includes("900"),
+  recordTrace: async (requestId, fragment) => { traces.push({ requestId, ...fragment }); },
+  now: () => RECEIVED
 });
 
 function sign(timestamp, body) {
@@ -296,6 +300,7 @@ describe("handler publishing", () => {
       application_id: "app-1",
       interaction_id: "interaction-1",
       interaction_token: "token-1",
+      request_id: "interaction-1",
       correlation_id: res.headers["x-correlation-id"]
     });
   });
@@ -382,5 +387,57 @@ describe("handler publishing", () => {
     })));
     assert.equal(JSON.parse(res.body).type, 4);
     assert.equal(published.length, 0);
+  });
+});
+
+describe("handler trace record", () => {
+  beforeEach(() => { traces = []; });
+
+  test("a queued command records the request, the deferred reply and the event, and leaves the outcome to the worker", async () => {
+    const res = await captureLogs(() => handler(signedEvent(draw())));
+    assert.deepEqual(traces, [{
+      requestId: "interaction-1",
+      source: "discord",
+      correlationId: res.result.headers["x-correlation-id"],
+      request: { received_at: RECEIVED, user_id: "111", username: "alice", command: "draw" },
+      response: { status: 200 },
+      event: { id: `message-${published.length}`, type: "draw" },
+      outcome: undefined
+    }]);
+  });
+
+  test("a /snapshot event is recorded under the type the snapshot worker receives", async () => {
+    await captureLogs(() => handler(signedEvent(slash({ name: "snapshot" }))));
+    assert.equal(traces[0].event.type, "snapshot.requested");
+  });
+
+  test("a refused admin command ends the record as unauthorized", async () => {
+    const outsider = slash({ name: "snapshot" }, { member: { user: { id: "222", username: "bob" }, roles: [] } });
+    await captureLogs(() => handler(signedEvent(outsider)));
+    assert.equal(traces[0].request.user_id, "222");
+    assert.deepEqual(traces[0].outcome, { ok: false, reason: "unauthorized" });
+    assert.equal(traces[0].event, undefined);
+  });
+
+  test("an unknown command ends the record as an invalid request", async () => {
+    await captureLogs(() => handler(signedEvent(slash({ name: "dance" }))));
+    assert.deepEqual(traces[0].outcome, { ok: false, reason: "invalid_request" });
+    assert.equal(traces[0].request.command, "dance");
+  });
+
+  test("a failed publish ends the record as an internal error with the 500", async () => {
+    failPublish = true;
+    try {
+      await captureLogs(() => handler(signedEvent(draw())));
+    } finally {
+      failPublish = false;
+    }
+    assert.deepEqual(traces[0].response, { status: 500 });
+    assert.deepEqual(traces[0].outcome, { ok: false, reason: "internal_error" });
+  });
+
+  test("a PING records nothing: no user is behind it", async () => {
+    await handler(signedEvent({ type: 1, id: "ping-1" }));
+    assert.equal(traces.length, 0);
   });
 });

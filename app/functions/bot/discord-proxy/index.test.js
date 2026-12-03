@@ -2,6 +2,7 @@ const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const nacl = require("tweetnacl");
+const { isolateFromCloud } = require("@pixelwar/shared/testing");
 
 const keys = nacl.sign.keyPair();
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
@@ -15,6 +16,7 @@ describe("index.js", () => {
   let baseUrl;
 
   before(async () => {
+    isolateFromCloud();
     process.env.DISCORD_PUBLIC_KEY = hex(keys.publicKey);
     process.env.DRAW_TOPIC = "draw-pixel";
     process.env.COMMANDS_TOPIC = "commands";

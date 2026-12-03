@@ -20,7 +20,7 @@ async function main() {
 
   const runId = newRunId();
   console.log(
-    `run ${runId}: ${options.requests} ${options.route} draws to ${options.url}, ${options.concurrency} at a time` +
+    `run ${runId}: ${options.requests} pixel draws to ${options.url}, ${options.concurrency} at a time` +
       `${options.rate ? `, at most ${options.rate} per second` : ""}, ${options.tokens.length} user(s)`
   );
 

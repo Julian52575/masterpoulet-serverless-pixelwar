@@ -99,16 +99,16 @@ jobs:
           exit 1
 
   functions:
-    name: bot functions (${{ matrix.function }})
+    name: functions (${{ matrix.function }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        function: [discord-proxy, draw-pixel, admin-cmd, get-canvas, snapshot-worker, snapshot-notifier, web-proxy, web-auth]
+        function: [shared, bot/discord-proxy, bot/draw-pixel, bot/admin-cmd, bot/get-canvas, bot/snapshot-worker, bot/snapshot-notifier, bot/web-proxy, bot/web-auth]
     defaults:
       run:
-        working-directory: app/functions/bot/${{ matrix.function }}
+        working-directory: app/functions/${{ matrix.function }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -118,14 +118,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: app/functions/bot/${{ matrix.function }}/package-lock.json
+          cache-dependency-path: app/functions/${{ matrix.function }}/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
       # shared.test.js loads the worker's code to check the two stay compatible.
       - name: Install snapshot-worker dependencies
-        if: matrix.function == 'get-canvas' || matrix.function == 'snapshot-notifier'
+        if: matrix.function == 'bot/get-canvas' || matrix.function == 'bot/snapshot-notifier'
         working-directory: app/functions/bot/snapshot-worker
         run: npm ci
 
@@ -284,7 +284,9 @@ jobs:
       - run: terraform fmt -check
       - run: terraform init -backend-config=backends/${{ matrix.env }}.hcl -input=false
       - run: terraform validate
-      - run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock-timeout=60s
+      # No lock: a PR plan never writes state, and a run cancelled by a newer push (cancel-in-progress)
+      # would otherwise leave the lock behind and block every later plan and deploy.
+      - run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock=false
 
   # Audits THIS branch's lockfile, one workspace per matrix leg, against the
   # GitHub Advisory Database with `npm audit` -- the same advisory data
@@ -308,6 +310,7 @@ jobs:
       matrix:
         include:
           - { name: frontend, workspace: app/frontend }
+          - { name: shared, workspace: app/functions/shared }
           - { name: discord-proxy, workspace: app/functions/bot/discord-proxy }
           - { name: draw-pixel, workspace: app/functions/bot/draw-pixel }
           - { name: admin-cmd, workspace: app/functions/bot/admin-cmd }
@@ -417,9 +420,6 @@ jobs:
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      PROXY: http://127.0.0.1:8000
-      DASHBOARD: http://127.0.0.1:8080
     steps:
       - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
@@ -429,7 +429,12 @@ jobs:
           persist-credentials: false
 
       - name: Load .env
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # Follow the ports .env publishes instead of hardcoding them.
+          set -a; . ./.env; set +a
+          echo "PROXY=http://127.0.0.1:${PROXY_PORT}" >> "$GITHUB_ENV"
+          echo "DASHBOARD=http://127.0.0.1:${PROXY_DASHBOARD_PORT}" >> "$GITHUB_ENV"
 
       - name: Build the images
         run: docker compose build

@@ -65,14 +65,24 @@ vérifie que sa zone appartient à la région du subnet.
 | .gitignore | Exclut cache, états et plans ; conserve le lock provider. |
 
 ```mermaid
-flowchart TD
-    Net["foundation : VPC et subnet existants"] --> Data["network.tf : lecture et contrôles"]
-    SA["Compte dédié aux nœuds"] --> IAM["Rôle minimal GKE"]
-    Data --> Cluster["Cluster Standard zonal"]
-    IAM --> Cluster
-    Cluster --> Pool["github-runners : 1 à 2 nœuds privés"]
-    SA --> Pool
-    Pool --> NAT["Cloud NAT existant : accès sortant"]
+flowchart TB
+  subgraph Found["from foundation (data sources + postconditions)"]
+    VPC[VPC]
+    Sub["Subnet + pods/services ranges<br/>Private Google Access checked"]
+    NAT[Existing Cloud NAT]
+  end
+  SA["Node SA<br/>roles/container.defaultNodeServiceAccount"]
+  subgraph Cluster["Zonal Standard GKE cluster"]
+    CP["Control plane<br/>DNS endpoint only, no IP endpoint<br/>REGULAR channel, Dataplane V2"]
+    WI["Workload Identity<br/>project.svc.id.goog"]
+    Pool["Node pool github-runners<br/>1 to 2 private nodes, autoscaling<br/>COS, shielded, label workload=github-runners"]
+  end
+  VPC --> Cluster
+  Sub -- "VPC-native IP allocation" --> Cluster
+  SA --> Pool
+  CP --- Pool
+  Pool -- "outbound access" --> NAT
+  User["Operator: gcloud get-credentials --dns-endpoint"] --> CP
 ```
 
 ### Réseau et sécurité

@@ -13,6 +13,7 @@ const { createSnapshotReader } = require("./bucket");
 const { createDiscordClient } = require("./discord");
 const { loadConfig } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const config = loadConfig();
 if (config.problems.length > 0) {
@@ -23,6 +24,7 @@ if (config.problems.length > 0) {
 const storage = new Storage(config.storageEndpoint ? { apiEndpoint: config.storageEndpoint } : {});
 
 const handle = createWorker({
+  recordTrace: createTraceRecorder({ service: "get-canvas" }),
   handlers: createHandlers({
     view: createCanvasView({
       canvas: createCanvasReader({ db: new Firestore() }),

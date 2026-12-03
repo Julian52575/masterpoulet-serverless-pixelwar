@@ -61,6 +61,26 @@ Les namespaces et le Secret existants restent gérés hors de cette stack.
 | Listener CPU : demande / limite | `100m` / `500m` |
 | Listener mémoire : demande / limite | `128Mi` / `256Mi` |
 
+```mermaid
+flowchart TB
+  GHRepo["GitHub repo<br/>masterpoulet-serverless-pixelwar"]
+  Secret[/"K8s secret arc-rw<br/>(managed outside Terraform)"/]
+  subgraph Node["GKE node pool github-runners (nodeSelector)"]
+    subgraph ns1["namespace arc-systems"]
+      Ctrl["helm: gha-runner-scale-set-controller<br/>SA arc-controller, 1 replica, hardened"]
+    end
+    subgraph ns2["namespace arc-runners"]
+      Listener["listener pod"]
+      Runners["runner pods 0..2<br/>actions-runner:2.338.2<br/>no SA token, non-root"]
+    end
+  end
+  Ctrl -- manages --> Listener
+  Listener -- "long-poll for jobs" --> GHRepo
+  Listener -- "scales" --> Runners
+  Secret --> Listener
+  Runners -- "run workflow jobs" --> GHRepo
+```
+
 Le contrôleur réconcilie les objets ARC et enregistre le scale set auprès de
 GitHub. Le listener écoute les jobs affectés au scale set et ajuste le nombre
 de runners. Chaque runner exécute un job, puis ARC supprime le runner éphémère

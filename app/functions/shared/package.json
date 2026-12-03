@@ -1,17 +1,19 @@
 {
   "name": "@pixelwar/shared",
   "version": "1.0.0",
-  "description": "Code shared by every Pixelwar function: tracing and logging",
+  "description": "Code shared by every Pixelwar function: tracing, logging and trace records",
   "private": true,
   "exports": {
     "./tracing": "./tracing.js",
     "./logger": "./logger.js",
-    "./testing": "./testing.js"
+    "./testing": "./testing.js",
+    "./trace-record": "./trace-record.js"
   },
   "files": [
     "tracing.js",
     "logger.js",
-    "testing.js"
+    "testing.js",
+    "trace-record.js"
   ],
   "scripts": {
     "test": "node --test"

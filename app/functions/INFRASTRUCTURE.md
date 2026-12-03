@@ -139,6 +139,13 @@ The message is always the same: the worker takes the snapshot id and time from t
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
 - **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
 
+### Trace records in Cloud Logging (`infra/serverless/functions/logging.tf`)
+
+- Log bucket **`pixelwar-traces`** (`global`, retention **7 days**, Log Analytics enabled).
+- Sink `pixelwar-traces` routing `jsonPayload.message="trace record"` to it, and the exclusion `pixelwar-traces-not-in-default` keeping those lines out of `_Default` (30 days).
+- Log-based metric `pixelwar/request_failures` (trace records with `outcome.ok=false`, labels `service` and `reason`).
+- The deployer needs `roles/logging.configWriter` (granted in `infra/bootstrap`). Readers need read access to the bucket's view, e.g. `roles/logging.viewAccessor`.
+
 ## 8. Service accounts and IAM
 
 One service account per function, plus one for Pub/Sub push and one for the gateway. Never use the default compute service account.

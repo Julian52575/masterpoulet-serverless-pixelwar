@@ -21,6 +21,26 @@ load balancers ne sont pas créés ici. GKE peut créer ses propres ressources
 techniques lors de son déploiement ; elles n'apparaissent pas comme ressources
 autonomes dans le code foundation.
 
+### Schéma
+
+```mermaid
+flowchart TB
+  API[compute.googleapis.com]
+  subgraph VPC["VPC (custom subnets, REGIONAL routing)"]
+    Sub["Subnet: primary CIDR<br/>Private Google Access on"]
+    Pods[/"secondary range: subnet-pods"/]
+    Svc[/"secondary range: subnet-services"/]
+    Sub --- Pods
+    Sub --- Svc
+  end
+  Router[Cloud Router]
+  NAT["Cloud NAT<br/>AUTO_ONLY IPs, all ranges of the subnet"]
+  Internet((Internet))
+  API --> VPC
+  VPC --> Router --> NAT
+  Sub -- "egress for private nodes" --> NAT --> Internet
+```
+
 ### VPC, subnet et plages IP
 
 Le **VPC** est le réseau logique global. Le **subnet** réserve des adresses dans

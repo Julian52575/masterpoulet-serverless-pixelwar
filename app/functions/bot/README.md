@@ -40,6 +40,53 @@ Every function sends OpenTelemetry spans to Cloud Trace (`@pixelwar/shared/traci
 
 Spans are sent before the function answers, because Cloud Functions slow the CPU down once the answer is sent. Settings and IAM: see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md).
 
+### Trace records
+
+Spans are sampled and kept 30 days. Each request therefore also gets a complete **trace record** in Cloud Logging: every service it goes through logs **one structured line**, `message: "trace record"`, with its own part of the request (`@pixelwar/shared/trace-record`). Lines are only appended, so nothing is lost, and a request's lines share its `request_id`.
+
+| Field | Logged by | Content |
+|---|---|---|
+| `request_id`, `service`, `schema_version` | every line | `request_id` joins the lines of one request |
+| `source`, `correlation_id` | the services that receive the request | `source` is `web`, `discord` or `scheduler` |
+| `request` | web-proxy, discord-proxy, web-auth (callback), snapshot-worker (scheduled runs) | `received_at`, `user_id` (`null` when unauthenticated, `scheduler` for the scheduled snapshot), `username`, `route` or `command` |
+| `response` | the proxies, web-auth | the HTTP `status` sent back, `sent_at` |
+| `event` | the proxies | the published event: `id`, `type`, `topic`, `time` (CloudEvents names) |
+| `outcome` | whoever ends the request: the proxy when it refuses, else the worker (snapshot-notifier for `/snapshot`) | `ok`, and when not ok a `reason`: `invalid_request`, `unauthorized`, `paused`, `rate_limited`, `discord_error` or `internal_error`. A retried failure logs again: the latest outcome wins |
+
+The `request_id` is the Discord interaction id, a UUID made by web-proxy or web-auth (sent back in `x-request-id`), or `scheduled-<message id>`. Failed outcomes are logged as `WARNING`. Like every log line, a trace record carries the Cloud Logging trace fields, so Logs Explorer opens its trace in one click.
+
+The lines are routed to the **`pixelwar-traces`** log bucket, kept **7 days**, with Log Analytics enabled, and left out of `_Default` (see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md)). The metric `logging.googleapis.com/user/pixelwar/request_failures` counts failures by `service` and `reason` (for example `web-auth` + `discord_error`: logins Discord broke).
+
+**Browsing.** In Logs Explorer, pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, then filter `jsonPayload.request_id="<id>"`. To list requests, open **Log Analytics** and query the bucket's view (replace `PROJECT`):
+
+```sql
+-- One row per request of the last day, latest first
+SELECT
+  JSON_VALUE(json_payload.request_id) AS request_id,
+  MIN(timestamp) AS first_seen,
+  ANY_VALUE(JSON_VALUE(json_payload.source)) AS source,
+  ANY_VALUE(JSON_VALUE(json_payload.request.user_id)) AS user_id,
+  ANY_VALUE(JSON_VALUE(json_payload.request.route)) AS route,
+  ANY_VALUE(JSON_VALUE(json_payload.request.command)) AS command,
+  ANY_VALUE(SAFE.INT64(json_payload.response.status)) AS status,
+  ARRAY_AGG(json_payload.outcome IGNORE NULLS ORDER BY timestamp DESC LIMIT 1)[SAFE_OFFSET(0)] AS outcome,
+  ANY_VALUE(trace) AS trace
+FROM `PROJECT.global.pixelwar-traces._AllLogs`
+WHERE timestamp > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)
+GROUP BY request_id
+ORDER BY first_seen DESC
+```
+
+```sql
+-- Every line of one request, in order
+SELECT timestamp, severity, JSON_VALUE(json_payload.service) AS service, json_payload
+FROM `PROJECT.global.pixelwar-traces._AllLogs`
+WHERE JSON_VALUE(json_payload.request_id) = "<request id>"
+ORDER BY timestamp
+```
+
+Access is plain Google Cloud IAM: who can read the bucket's view (for example `roles/logging.viewAccessor` on it) can browse the records.
+
 ## Commands
 
 | Command | Who | Result |

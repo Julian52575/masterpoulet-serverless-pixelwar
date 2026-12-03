@@ -9,6 +9,7 @@ const { createSnapshotFiles } = require("./links");
 const { createDiscordClient, createChannelWebhook } = require("./discord");
 const { loadConfig } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const config = loadConfig();
 if (config.problems.length > 0) {
@@ -19,6 +20,7 @@ if (config.problems.length > 0) {
 const storage = new Storage(config.storageEndpoint ? { apiEndpoint: config.storageEndpoint } : {});
 
 const handle = createNotifier({
+  recordTrace: createTraceRecorder({ service: "snapshot-notifier" }),
   files: createSnapshotFiles({ bucket: storage.bucket(config.bucket) }),
   discord: createDiscordClient(),
   bucket: config.bucket,

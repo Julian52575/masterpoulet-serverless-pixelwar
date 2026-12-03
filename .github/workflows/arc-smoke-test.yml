@@ -8,8 +8,6 @@ on:
         type: choice
         options: [dev, prod, both]
         default: both
-  push:
-    branches: [15-feature-self-run-terraform-related-workflows-checks]
 
 permissions: {}
 

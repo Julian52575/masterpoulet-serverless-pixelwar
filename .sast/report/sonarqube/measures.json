@@ -16,13 +16,13 @@
         "bestValue": true
       },
       {
+        "metric": "alert_status",
+        "value": "OK"
+      },
+      {
         "metric": "bugs",
         "value": "0",
         "bestValue": true
-      },
-      {
-        "metric": "alert_status",
-        "value": "OK"
       },
       {
         "metric": "duplicated_lines_density",

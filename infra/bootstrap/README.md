@@ -84,7 +84,7 @@ IAM bindings. Trim the list if you deploy fewer stacks.
 
 ## Budget alert
 
-Set `budget_amount` (a whole amount in the billing account's currency, `50` on
+Set `budget_amount` (a whole amount in the billing account's currency, `200` on
 dev) and apply: it enables the Budget API and creates a monthly budget on the
 project. Billing account admins get an email when actual spend passes 50 %, 90 %
 and 100 % of it, and when the month's forecast reaches 100 %. Credits are

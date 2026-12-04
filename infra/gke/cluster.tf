@@ -1,11 +1,15 @@
 resource "google_container_cluster" "gke" {
-  project                  = var.project_id
-  name                     = var.cluster_name
-  location                 = var.zone
-  deletion_protection      = var.deletion_protection
-  network                  = data.google_compute_network.vpc.self_link
-  subnetwork               = data.google_compute_subnetwork.subnet.self_link
-  networking_mode          = "VPC_NATIVE"
+  project             = var.project_id
+  name                = var.cluster_name
+  location            = var.zone
+  deletion_protection = var.deletion_protection
+  network             = data.google_compute_network.vpc.self_link
+  subnetwork          = data.google_compute_subnetwork.subnet.self_link
+  networking_mode     = "VPC_NATIVE"
+  dns_config {
+    cluster_dns       = "CLOUD_DNS"
+    cluster_dns_scope = "CLUSTER_SCOPE"
+  }
   remove_default_node_pool = true
   initial_node_count       = 1
   enable_shielded_nodes    = true
@@ -44,17 +48,29 @@ resource "google_container_cluster" "gke" {
     http_load_balancing {
       disabled = true
     }
+
+    # These runner-only clusters have no PVs/PVCs; boot disks do not use CSI.
+    gcp_filestore_csi_driver_config {
+      enabled = false
+    }
+    gce_persistent_disk_csi_driver_config {
+      enabled = false
+    }
+
+    # Keep kube-dns; the optional per-node cache costs 50 MiB on each node.
+    # Changing this setting rolls existing nodes, without replacing the cluster.
+    dns_cache_config {
+      enabled = false
+    }
   }
 
-  # WORKLOADS: ARC's controller, listener and runner logs, searchable in Logs Explorer.
   logging_config {
     enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
 
-  # Managed Prometheus scrapes ARC's runner metrics (runners/metrics.tf); the kube-state-metrics components
-  # (POD, DEPLOYMENT...) give pod phases. Both feed the cluster dashboard (serverless/functions/cluster.tf).
   monitoring_config {
-    # In the order the API returns them: any other order is a change on every plan.
+    # Preserve the team's deployed dashboards and ARC metric collection.
+    # Keep the API's order to avoid a perpetual diff.
     enable_components = ["SYSTEM_COMPONENTS", "POD", "DAEMONSET", "DEPLOYMENT", "STATEFULSET"]
     managed_prometheus {
       enabled = true
@@ -88,8 +104,5 @@ resource "google_container_cluster" "gke" {
     }
   }
 
-  depends_on = [
-    google_project_iam_member.nodes,
-    google_project_service.container,
-  ]
+  depends_on = [google_project_iam_member.nodes, google_project_service.container, google_project_service.dns]
 }

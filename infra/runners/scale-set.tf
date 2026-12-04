@@ -21,20 +21,17 @@ resource "helm_release" "arc_runner_scale_set" {
     githubConfigSecret = "arc-rw"
     runnerScaleSetName = var.runner_scale_set_name
     minRunners         = 0
-    maxRunners         = 2
+    maxRunners         = 3
     controllerServiceAccount = {
       namespace = helm_release.arc_controller.namespace
       name      = "arc-controller"
     }
     listenerTemplate = {
       spec = {
-        nodeSelector = { "cloud.google.com/gke-nodepool" = var.node_pool_name }
+        nodeSelector = var.system_node_selector
         containers = [{
-          name = "listener"
-          resources = {
-            requests = { cpu = "100m", memory = "128Mi" }
-            limits   = { cpu = "500m", memory = "256Mi" }
-          }
+          name      = "listener"
+          resources = var.listener_resources
           securityContext = {
             allowPrivilegeEscalation = false
             runAsNonRoot             = true
@@ -47,7 +44,8 @@ resource "helm_release" "arc_runner_scale_set" {
     }
     template = {
       spec = {
-        nodeSelector                 = { "cloud.google.com/gke-nodepool" = var.node_pool_name }
+        nodeSelector                 = merge(var.worker_node_selector, { "cloud.google.com/gke-nodepool" = var.node_pool_name })
+        tolerations                  = var.worker_tolerations
         automountServiceAccountToken = false
         securityContext              = { seccompProfile = { type = "RuntimeDefault" } }
         containers = [{
@@ -55,7 +53,7 @@ resource "helm_release" "arc_runner_scale_set" {
           image   = "ghcr.io/actions/actions-runner:2.338.2"
           command = ["/home/runner/run.sh"]
           resources = {
-            # The frontend deploy (Node.js, node_modules, build, firebase-tools) outgrew 2Gi and was evicted.
+            # Preserve the team's fix for frontend build disk evictions.
             requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "2Gi" }
             limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "6Gi" }
           }

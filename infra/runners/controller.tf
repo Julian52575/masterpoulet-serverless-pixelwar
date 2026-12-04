@@ -6,7 +6,7 @@ resource "helm_release" "arc_controller" {
   chart            = "gha-runner-scale-set-controller"
   version          = var.controller_chart_version
 
-  atomic           = false
+  atomic           = true
   wait             = true
   timeout          = 300
   max_history      = 3
@@ -20,9 +20,7 @@ resource "helm_release" "arc_controller" {
   values = [yamlencode({
     replicaCount = 1
     resources    = var.controller_resources
-    nodeSelector = {
-      "cloud.google.com/gke-nodepool" = var.node_pool_name
-    }
+    nodeSelector = var.system_node_selector
     serviceAccount = {
       create = true
       name   = "arc-controller"
@@ -40,11 +38,12 @@ resource "helm_release" "arc_controller" {
       logLevel  = "info"
       logFormat = "json"
     }
-    # Prometheus metrics of the controller and of each scale set's listener (jobs, runners), scraped by metrics.tf.
     metrics = {
       controllerManagerAddr = ":${local.metrics_port}"
       listenerAddr          = ":${local.metrics_port}"
       listenerEndpoint      = "/metrics"
     }
   })]
+
+  depends_on = [kubectl_manifest.dns_autoscaler_policy]
 }

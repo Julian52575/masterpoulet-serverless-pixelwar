@@ -11,5 +11,11 @@ node_pool_name          = "github-runners"
 machine_type            = "e2-standard-2"
 disk_size_gb            = 30
 disk_type               = "pd-standard"
-node_autoscaling        = { min = 1, max = 2 }
-deletion_protection     = false
+# Keep the capacity safeguard until the Small passes every permanent rollout.
+node_autoscaling           = { min = 1, max = 3 }
+system_node_pool_name      = "system"
+system_machine_type        = "e2-small"
+e2_small_capacity_verified = false
+system_node_count          = 1
+system_disk_size_gb        = 30
+deletion_protection        = false

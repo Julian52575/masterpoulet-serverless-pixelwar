@@ -244,7 +244,7 @@ jobs:
     # GitHub-hosted like the rest of CI: every PR push would otherwise queue plans on the 2 GKE runners per env,
     # starving the deploys that select-runner sends there.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       id-token: write
@@ -289,7 +289,23 @@ jobs:
       - run: terraform validate
       # No lock: a PR plan never writes state, and a run cancelled by a newer push (cancel-in-progress)
       # would otherwise leave the lock behind and block every later plan and deploy.
-      - run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock=false
+      - uses: ./.github/actions/setup-devshell # zizmor: ignore[self-repository]
+        if: matrix.root == 'infra/runners'
+        with:
+          warm: "false"
+
+      - name: Plan runner infrastructure with GKE credentials
+        if: matrix.root == 'infra/runners'
+        shell: nix develop --command bash -euo pipefail {0}
+        env:
+          TF_ENV: ${{ matrix.env }}
+        run: |
+          gcloud auth login --cred-file="$GOOGLE_GHA_CREDS_PATH" --quiet
+          python3 ../../scripts/arc_bootstrap.py "$TF_ENV" --credentials-only
+          terraform plan -var-file="${TF_ENV}.tfvars" -input=false -lock=false
+
+      - if: matrix.root != 'infra/runners'
+        run: terraform plan -var-file=${{ matrix.env }}.tfvars -input=false -lock=false
 
   # Audits THIS branch's lockfile, one workspace per matrix leg, against the
   # GitHub Advisory Database with `npm audit` -- the same advisory data
@@ -368,7 +384,7 @@ jobs:
           {
             echo "### Dependency audit: \`${WS}\` (\`npm audit\`)"
             echo
-            echo "_This branch's \`${WS}/package-lock.json\` vs the GitHub Advisory Database. \`main\`'s posture lives in **Security → Dependabot**._"
+            echo "_This branch's \`${WS}/package-lock.json\` vs the GitHub Advisory Database. \`main\`'s posture lives in **Security â†’ Dependabot**._"
             echo
             echo '| Critical | High | Moderate | Low | Total |'
             echo '| --- | --- | --- | --- | --- |'

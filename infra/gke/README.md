@@ -263,6 +263,10 @@ sécurité, puis l'onglet **Nodes** pour les nœuds et le pool github-runners.
 Selon la version de l'interface, la navigation Node pools est présentée dans
 les détails du cluster. La console ne remplace pas un test des droits kubectl.
 
+## Supervision
+
+`cluster.tf` active Managed Prometheus et les métriques kube-state-metrics (`POD`, `DEPLOYMENT`, `DAEMONSET`, `STATEFULSET`), ainsi que les logs des workloads (`WORKLOADS`) : ARC, listener et runners deviennent consultables dans Logs Explorer. Le tableau de bord **Pixelwar: GKE cluster and runners** et les alertes du cluster sont définis dans `infra/serverless/functions/cluster.tf`, avec les autres (voir [docs/Monitoring.md](../../docs/Monitoring.md)). Appliquer cette stack avant `infra/runners`, dont les PodMonitoring ont besoin du CRD de Managed Prometheus.
+
 ## Exploitation et autoscaling
 
 Contrôles de santé en lecture seule, après vérification du contexte DEV :

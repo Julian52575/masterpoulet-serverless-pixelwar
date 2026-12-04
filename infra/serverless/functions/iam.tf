@@ -13,6 +13,7 @@ locals {
     discord-proxy     = []
     web-auth          = []
     snapshot-notifier = []
+    alert-notifier    = []
   }
 
   project_bindings = merge([
@@ -39,6 +40,7 @@ locals {
     "discord-proxy/discord-public-key"           = { fn = "discord-proxy", secret = "discord-public-key" }
     "web-auth/discord-oauth-client-secret"       = { fn = "web-auth", secret = "discord-oauth-client-secret" }
     "snapshot-notifier/discord-snapshot-webhook" = { fn = "snapshot-notifier", secret = "discord-snapshot-webhook" }
+    "alert-notifier/discord-alert-webhook"       = { fn = "alert-notifier", secret = "discord-alert-webhook" }
   }
 
   pubsub_triggered = [for k, v in local.subscriptions : k]

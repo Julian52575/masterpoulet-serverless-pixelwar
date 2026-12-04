@@ -1,0 +1,65 @@
+# Load for the GKE runners (issue #25): queues concurrent CPU-bound jobs on the scale set, so the
+# "Pixelwar: GKE cluster and runners" dashboard shows jobs waiting, runners and nodes scaling up, then back down.
+name: Runner load
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Runners to load"
+        type: choice
+        options: [dev, prod]
+        default: dev
+      jobs:
+        description: "Concurrent jobs to queue (1-20)"
+        type: number
+        default: 6
+      minutes:
+        description: "Minutes each job keeps one CPU busy (1-20)"
+        type: number
+        default: 5
+
+permissions: {}
+
+concurrency:
+  group: runner-load-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      indexes: ${{ steps.plan.outputs.indexes }}
+      minutes: ${{ steps.plan.outputs.minutes }}
+    steps:
+      - id: plan
+        env:
+          JOBS: ${{ inputs.jobs }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          set -euo pipefail
+          [[ "$JOBS" =~ ^[0-9]+$ && "$JOBS" -ge 1 && "$JOBS" -le 20 ]] || { echo "::error::jobs must be 1-20"; exit 1; }
+          [[ "$MINUTES" =~ ^[0-9]+$ && "$MINUTES" -ge 1 && "$MINUTES" -le 20 ]] || { echo "::error::minutes must be 1-20"; exit 1; }
+          echo "indexes=$(seq -s, 1 "$JOBS" | sed 's/^/[/; s/$/]/')" >> "$GITHUB_OUTPUT"
+          echo "minutes=$MINUTES" >> "$GITHUB_OUTPUT"
+
+  load:
+    needs: plan
+    runs-on: ${{ inputs.environment == 'prod' && 'masterpoulet-prod-gke' || 'masterpoulet-dev-gke' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        index: ${{ fromJSON(needs.plan.outputs.indexes) }}
+    steps:
+      - name: Keep one CPU busy
+        env:
+          MINUTES: ${{ needs.plan.outputs.minutes }}
+          INDEX: ${{ matrix.index }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'job %s on %s, busy for %s min\n' "$INDEX" "$(hostname)" "$MINUTES"
+          timeout "${MINUTES}m" sh -c 'while :; do :; done' || [ $? -eq 124 ]

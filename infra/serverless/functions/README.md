@@ -1,6 +1,6 @@
 # Functions: the serverless backend
 
-Deploys everything `app/functions/INFRASTRUCTURE.md` lists: the 8 Cloud Functions (zipped from `app/functions/bot/<name>` plus the shared package, staged by `stage_function.py`, which needs `python3` on the machine running Terraform), Pub/Sub topics, DLQs and push subscriptions, the scheduler, the snapshot bucket and its notification, Firestore (TTL, rules), Firebase web app, secrets, service accounts, IAM and the API Gateway.
+Deploys everything `app/functions/INFRASTRUCTURE.md` lists: the 9 Cloud Functions (zipped from `app/functions/bot/<name>` plus the shared package, staged by `stage_function.py`, which needs `python3` on the machine running Terraform), Pub/Sub topics, DLQs and push subscriptions, the scheduler, the snapshot bucket and its notification, Firestore (TTL, rules), Firebase web app, secrets, service accounts, IAM and the API Gateway.
 
 ```bash
 terraform init -reconfigure -backend-config=backends/dev.hcl
@@ -13,10 +13,12 @@ Before the first apply:
   gh variable set DISCORD_CLIENT_ID --env dev --body <application id>
   ```
   Locally, export the same `TF_VAR_*` names (see `.env.example`).
-- Set the four secret values as GitHub **secrets** on the `dev` and `prod` environments: `DISCORD_PUBLIC_KEY`, `DISCORD_OAUTH_CLIENT_SECRET`, `DISCORD_SNAPSHOT_WEBHOOK`, `DISCORD_BOT_TOKEN`. CI passes them as `TF_VAR_*` and Terraform writes them to Secret Manager as write-only versions, so they never enter the state or the plan. Locally, export the same `TF_VAR_*` names (see `.env.example`).
+- Set the five secret values as GitHub **secrets** on the `dev` and `prod` environments: `DISCORD_PUBLIC_KEY`, `DISCORD_OAUTH_CLIENT_SECRET`, `DISCORD_SNAPSHOT_WEBHOOK`, `DISCORD_BOT_TOKEN`, `DISCORD_ALERT_WEBHOOK` (the channel that receives the monitoring alerts). CI passes them as `TF_VAR_*` and Terraform writes them to Secret Manager as write-only versions, so they never enter the state or the plan. Locally, export the same `TF_VAR_*` names (see `.env.example`).
 - To change a secret value, update it, then bump `secrets_version` (Terraform cannot detect a change to a write-only value). The deployer service account needs `roles/secretmanager.admin` (or `secretVersionAdder`) on the project.
 - `OAUTH_REDIRECT_URI` is derived by Terraform from the gateway host (`https://<gateway_host>/api/auth/callback`); the gateway addresses the functions by their predictable Cloud Run URLs, so one apply is enough. Add that URL in the Discord portal after the apply.
 - Then follow section 11 of `app/functions/INFRASTRUCTURE.md` (Discord portal).
+
+Also the project's monitoring: log-based metrics, saved queries, dashboards and alerts, the GKE cluster's included (see [docs/Monitoring.md](../../../docs/Monitoring.md)).
 
 Not managed here: the old `discord-command` / `pixel-events` resources, which must be deleted by hand.
 
@@ -96,11 +98,13 @@ flowchart TB
     FP[Firebase project] --> WebApp["Firebase web app<br/>→ api key / app id outputs"]
     Rules["Firestore rules ruleset + release<br/>app/functions/firestore/firestore.rules"]
   end
-  subgraph Obs["Observability (logging.tf)"]
+  subgraph Obs["Observability (logging.tf, metrics.tf, dashboards.tf, alerts.tf, cluster.tf)"]
     Logs["Function logs<br/>'trace record' entries"] --> Sink[Log sink] --> LB[("Log bucket pixelwar-traces<br/>7 days, analytics")]
     Logs -. excluded from .-> Default[(_Default bucket)]
     Logs --> Metric["Metric pixelwar/request_failures<br/>labels: service, reason"]
-    LB -.-> Saved["Shared saved queries<br/>5 Logs Explorer filters, 5 Log Analytics SQL"]
+    LB -.-> Saved["Shared saved queries<br/>Logs Explorer filters, Log Analytics SQL"]
+    Logs --> LBM["Log-based metrics pixelwar/*"] --> Dash["Dashboards (modules/dashboard)"]
+    LBM --> Alerts["Alert policies"] --> Chan["Channel: Pub/Sub topic alerts"] --> AN["alert-notifier"] --> DiscordAlerts((Discord alert channel))
   end
   IAM["One SA per function, least privilege:<br/>datastore viewer/user, topic publisher,<br/>bucket roles, secret accessor,<br/>logWriter + tracesWriter for all"]
 ```

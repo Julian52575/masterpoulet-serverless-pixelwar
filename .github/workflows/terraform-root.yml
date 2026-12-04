@@ -62,6 +62,7 @@ jobs:
       TF_VAR_discord_oauth_client_secret: ${{ secrets.DISCORD_OAUTH_CLIENT_SECRET }}
       TF_VAR_discord_snapshot_webhook: ${{ secrets.DISCORD_SNAPSHOT_WEBHOOK }}
       TF_VAR_discord_bot_token: ${{ secrets.DISCORD_BOT_TOKEN }}
+      TF_VAR_discord_alert_webhook: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
     defaults:
       run:
         working-directory: infra/${{ inputs.root }}

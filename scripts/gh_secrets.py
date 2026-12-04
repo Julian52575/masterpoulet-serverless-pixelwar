@@ -48,6 +48,7 @@ CATALOG = {
         Item("DISCORD_OAUTH_CLIENT_SECRET", True, True, "Discord OAuth client secret"),
         Item("DISCORD_SNAPSHOT_WEBHOOK", True, True, "webhook URL that receives snapshots"),
         Item("DISCORD_BOT_TOKEN", True, True, "Discord bot token"),
+        Item("DISCORD_ALERT_WEBHOOK", True, True, "webhook URL of the channel that receives monitoring alerts"),
     ],
 }
 

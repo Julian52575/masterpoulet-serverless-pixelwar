@@ -25,11 +25,11 @@ adopt() {
 
 apis=(cloudfunctions run cloudbuild artifactregistry eventarc pubsub firestore storage secretmanager
   cloudscheduler apigateway servicemanagement servicecontrol iamcredentials firebase firebaserules
-  logging cloudtrace telemetry)
-topics=(draw-pixel commands snapshot-requested snapshot-created)
-subs=(draw-pixel admin-cmd get-canvas snapshot-worker snapshot-notifier)
-secrets=(discord-public-key discord-oauth-client-secret discord-snapshot-webhook discord-bot-token)
-functions=(discord-proxy web-proxy web-auth draw-pixel admin-cmd get-canvas snapshot-worker snapshot-notifier)
+  logging monitoring cloudtrace telemetry)
+topics=(draw-pixel commands snapshot-requested snapshot-created alerts)
+subs=(draw-pixel admin-cmd get-canvas snapshot-worker snapshot-notifier alert-notifier)
+secrets=(discord-public-key discord-oauth-client-secret discord-snapshot-webhook discord-bot-token discord-alert-webhook)
+functions=(discord-proxy web-proxy web-auth draw-pixel admin-cmd get-canvas snapshot-worker snapshot-notifier alert-notifier)
 accounts=("${functions[@]}" pubsub-push api-gateway)
 
 for a in "${apis[@]}"; do

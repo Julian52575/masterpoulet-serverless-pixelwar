@@ -35,6 +35,7 @@ flowchart LR
         T_CMD[["commands"]]
         T_SNAPREQ[["snapshot-requested"]]
         T_SNAPCRE[["snapshot-created"]]
+        T_ALERT[["alerts"]]
         DLQ[["*-dlq topics + pull subs<br/>(after 5 failed deliveries)"]]
     end
 
@@ -45,6 +46,7 @@ flowchart LR
         C_GET["get-canvas"]
         C_SNAP["snapshot-worker"]
         C_NOTIF["snapshot-notifier"]
+        C_ALERT["alert-notifier"]
     end
 
     %% pixels: draw-pixel/pixels.js (PIXELS_COLLECTION), draw-pixel/grid.js (tile id); read rules: app/functions/firestore/firestore.rules
@@ -59,6 +61,20 @@ flowchart LR
     end
     %% Bucket + prefixes: tf/data.tf; snapshot-worker/storage.js (snapshots/, manifests/, tiles/, latest.json); get-canvas/bucket.js
     BUCKET[("Snapshot bucket (GCS)<br/>tiles/ manifests/ snapshots/")]
+
+    %% Logger and tracing: app/functions/shared (logger.js, tracing.js, trace-record.js); tf/logging.tf, metrics.tf,
+    %% dashboards.tf, alerts.tf, cluster.tf; docs/Monitoring.md
+    subgraph Observability["Observability (Cloud Logging, Cloud Trace, Cloud Monitoring)"]
+        LOGS["Cloud Logging<br/>JSON lines with correlation_id, trace_id, user_id<br/>pixelwar-traces bucket (one record per request)<br/>log-based metrics, saved queries"]
+        TRACE["Cloud Trace<br/>(OpenTelemetry spans)"]
+        MON["Cloud Monitoring<br/>dashboards, alert policies"]
+    end
+
+    %% Cluster: infra/gke (node-pool.tf: autoscaling); runners: infra/runners (ARC helm_release, scale-set.tf)
+    GH["GitHub Actions"]
+    subgraph GKE["GKE cluster (runner node pool, node autoscaling)"]
+        ARC["ARC controller + runner scale set<br/>(0 to maxRunners runners)"]
+    end
 
     %% web-auth/handler.js (routes, state cookie, redirect fragments), web-auth/oauth.js (code exchange, /users/@me)
     %% ---------- Web: login ----------
@@ -123,6 +139,22 @@ flowchart LR
     C_NOTIF -->|"PATCH @original {content: signed URL}<br/>or POST channel webhook (scheduled)"| DISCORD
 
 
+    %% web-proxy/quota.js (GET /api/quota); App.tsx (limits listener -> quota read)
+    %% ---------- Web: quota ----------
+    WEB -->|"GET /api/quota<br/>at login and on each change of its limit"| GW
+    FS_LIM -.->|"realtime listener on the user's own limits doc (read only)"| WEB
+
+    %% ---------- Observability and alerting ----------
+    Functions -.->|"logs, spans"| Observability
+    Consumers -.->|"logs, spans"| Observability
+    MON -->|"incident (Pub/Sub notification channel)"| T_ALERT
+    T_ALERT -->|"all"| C_ALERT
+    C_ALERT -->|"POST alert channel webhook (embed)"| DISCORD
+
+    %% ---------- CI runners ----------
+    GH <-->|"jobs (self-hosted, scale set label)"| ARC
+    GKE -.->|"metrics (Managed Prometheus), logs"| Observability
+
     %% Edge colors: one color per source component (order = edge definition order)
     linkStyle 0 stroke:#2563eb,stroke-width:2px
     linkStyle 1 stroke:#0891b2,stroke-width:2px
@@ -161,3 +193,12 @@ flowchart LR
     linkStyle 34 stroke:#c026d3,stroke-width:2px
     linkStyle 35 stroke:#4f46e5,stroke-width:2px
     linkStyle 36 stroke:#b45309,stroke-width:2px
+    linkStyle 37 stroke:#2563eb,stroke-width:2px
+    linkStyle 38 stroke:#7c3aed,stroke-width:2px
+    linkStyle 39 stroke:#64748b,stroke-width:1px
+    linkStyle 40 stroke:#64748b,stroke-width:1px
+    linkStyle 41 stroke:#be123c,stroke-width:2px
+    linkStyle 42 stroke:#db2777,stroke-width:2px
+    linkStyle 43 stroke:#be123c,stroke-width:2px
+    linkStyle 44 stroke:#111827,stroke-width:2px
+    linkStyle 45 stroke:#64748b,stroke-width:1px

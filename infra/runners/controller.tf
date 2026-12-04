@@ -40,5 +40,11 @@ resource "helm_release" "arc_controller" {
       logLevel  = "info"
       logFormat = "json"
     }
+    # Prometheus metrics of the controller and of each scale set's listener (jobs, runners), scraped by metrics.tf.
+    metrics = {
+      controllerManagerAddr = ":${local.metrics_port}"
+      listenerAddr          = ":${local.metrics_port}"
+      listenerEndpoint      = "/metrics"
+    }
   })]
 }

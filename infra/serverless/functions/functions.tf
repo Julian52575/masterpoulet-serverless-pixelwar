@@ -7,12 +7,14 @@ locals {
     discord-oauth-client-secret = var.discord_oauth_client_secret
     discord-snapshot-webhook    = var.discord_snapshot_webhook
     discord-bot-token           = var.discord_bot_token
+    discord-alert-webhook       = var.discord_alert_webhook
   }
 
   secret_env = {
     discord-proxy     = { DISCORD_PUBLIC_KEY = "discord-public-key" }
     web-auth          = { DISCORD_CLIENT_SECRET = "discord-oauth-client-secret" }
     snapshot-notifier = { SNAPSHOT_WEBHOOK_URL = "discord-snapshot-webhook" }
+    alert-notifier    = { ALERT_WEBHOOK_URL = "discord-alert-webhook" }
   }
 
   admins = {
@@ -30,6 +32,7 @@ locals {
     get-canvas        = { entry_point = "getCanvas", memory = "1Gi", timeout = 300 }
     snapshot-worker   = { entry_point = "snapshotWorker", memory = "1Gi", timeout = 540 }
     snapshot-notifier = { entry_point = "snapshotNotifier", memory = "256Mi", timeout = 60 }
+    alert-notifier    = { entry_point = "alertNotifier", memory = "256Mi", timeout = 60 }
   }
 
   function_env = {

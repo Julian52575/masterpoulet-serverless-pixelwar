@@ -113,3 +113,17 @@ force-with-lease expectation. Never apply or destroy infrastructure for a rebase
 3. Re-run the failed job.
 
 **Prevention:** the CI plans now run with `-lock=false`: a pull request plan never writes state, so it needs no lock and cannot leave one. Deploys (`terraform-root.yml`) still lock, because they apply.
+
+## Website quota differs from Discord
+
+**Error:** after `/admin ratelimit <user> 2000` in Discord, the website and `GET /api/quota` on dev still show a limit of 20 for that user.
+
+**Occurrence:** 2026-12-04, on dev.
+
+**Cause:** the slash command never reached dev. In the 30 days before, the dev API Gateway logged no `/interactions` request at all (only `/api/*` from the website), and dev's Firestore had no `limits` document. The Discord application's *Interactions Endpoint URL* pointed at another deployment, so the limit was stored in that deployment's Firestore. The website reads dev's, where the user still has the default of 20.
+
+**Solution:**
+
+1. Find where the commands go: `terraform output gateway_host` in `infra/serverless/functions` for the environment, and compare it with *Developer Portal → General Information → Interactions Endpoint URL*. It must be `https://<gateway_host>/interactions`.
+2. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
+3. Run `/admin ratelimit` again once the endpoint is right. The website follows it without a reload (it listens to `limits/<user id>`).

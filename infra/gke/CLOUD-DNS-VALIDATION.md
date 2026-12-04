@@ -1,79 +1,89 @@
-# DEV déployé : Cloud DNS et 0–3 — 4 décembre 2026
+# DEV — État vérifié le 4 décembre 2026
 
-Ce rapport remplace les conclusions pré-déploiement, conservées comme historique.
-[Procédure actuelle](MIGRATION.md).
+[Commandes Terraform](MIGRATION.md) · [Architecture](README.md) · [ARC](../runners/README.md)
 
-DEV vérifié en lecture seule : foundation conforme, deux pools system e2-small
-et github-runners e2-standard-2, workers min=1/max=2. CSI/cache DNS désactivés,
-ARC sur Small, DNS une réplique. Les tests 36s/37s et le scale-down 2→1 sont
-rapportés par l'opérateur et n'ont pas été relancés. PROD reste supprimé,
-ses states vides ; aucune reconstruction, application ou fusion n'a eu lieu.
+## Appliqué sur DEV
 
-## Code préparé
+- Control plane déjà terminé, puis les deux pools mis à niveau par Terraform
+  vers 1.36.5-gke.2370002 ; aucun remplacement de cluster ou troisième pool.
+- System : un e2-small. Workers : e2-standard-2, minimum 1 et maximum 3.
+  Disques 30 Go pd-standard ; CSI inutilisés et NodeLocal désactivés conservés.
+- Cloud DNS CLUSTER_SCOPE utilisé par les nouveaux pods des deux pools :
+  nameserver 169.254.169.254, résolution kubernetes.default.svc.cluster.local,
+  github.com, ghcr.io et HTTPS GitHub/GHCR réussis avant ET après le retrait.
+- Kube-dns et son autoscaler : replicas=0. Templates strictement inchangés.
+  Les pods de validation temporaires ont été supprimés.
+- ARC minRunners=0/maxRunners=3 appliqué ; controller 25m/64Mi et listener
+  10m/32Mi prêts sur Small, aucun runner au repos. Deux PodMonitoring à 60s.
+- Event Exporter déplacé sur Small et disponible. Son rollout reste bloqué :
+  l'ancienne réplique fonctionne, la nouvelle ne trouve pas assez de mémoire.
+- Managed Prometheus, kube-state-metrics et logs conservés. Aucun changement
+  applicatif, pipeline, IAM/WIF, secret, bucket, réseau ou base de données.
 
-- Cloud DNS CLUSTER_SCOPE et API DNS, sans changement de domaine cluster.local,
-  de visibilité VPC, de sécurité ou de ressources réseau existantes.
-- node_version facultatif pour une migration séquentielle des nœuds par une
-  version compatible réellement plus récente ; aucune recréation de cluster.
-- Adoption de spec.replicas uniquement sur kube-dns et kube-dns-autoscaler,
-  conservés à 1 par défaut, avec prevent_destroy. La confirmation séparée
-  cloud_dns_nodes_verified est obligatoire pour retire_kube_dns=true.
-- Workers total 0–3 et ARC minRunners=0/maxRunners=3. La protection de capacité
-  reste active : aucun passage à zéro n'est encore qualifié.
-- Controller 25m/64Mi et listener 10m/32Mi, limites, collecte ARC 60s, GMP,
-  kube-state-metrics, logs, IAM/WIF et workflows conservés. Aucun agent GKE patché.
+## Capacité réelle et décision
 
-## Marge réelle : qualification toujours refusée
+Calcul des requests incluant les sidecars initContainers/restartPolicy=Always
+et le pic des init containers ; les pods de test et pods terminés sont exclus.
 
-Small : 940m CPU et 1 390 948Ki = **1 358,35Mi allocatables**. Requests sur Small
-rapportées : 793m/1 358 039 936 octets = 1 295,13Mi. Event Exporter encore sur
-Standard ajoute 3m/100Mi : budget complet **796m/1 395,13Mi**, déjà trop grand.
+| Mesure Small | CPU | RAM |
+| --- | --- | --- |
+| Allocatable | 940m | 1 358,35 MiB |
+| Requests permanentes actuelles | 681m | 1 330,13 MiB |
+| Marge de requests au repos | 259m | **28,22 MiB** |
+| Marge pendant surge Event Exporter (+3m/100Mi) | 256m | **−71,78 MiB** |
+| Marge pendant surge controller (+25m/64Mi) | 234m | **−35,78 MiB** |
 
-Cloud DNS, après retrait effectif des deux Deployments : −130m/−125Mi, soit
-**666m/1 270,13Mi**, marge stable **274m/88,22Mi**. Le rollout Event Exporter
-(+3m/100Mi) donne **669m/1 370,13Mi**, déficit mémoire **11,78Mi**. Le rollout
-controller (+25m/64Mi) ne laisse que 24,22Mi. Les requests ne plafonnent pas la
-consommation : Cloud DNS seul ne garantit donc pas la stabilité sur Small.
+Deux agents Konnectivity sont actuellement présents sur Small (60 MiB chacun).
+L'ancienne projection à un agent donnait déjà −11,78 MiB pour le rollout de
+l'Event Exporter ; la mesure actuelle est plus contraignante. Les requests
+ne plafonnent pas la consommation réelle. Le redémarrage initial du controller
+pendant l'upgrade n'est pas une preuve de stabilité sous charge.
 
-Les options supportées étudiées précédemment restent contraintes : VPA GMP
-peut ajouter des pods et augmenter les requests ; logging DEFAULT est déjà
-minimal ; anetd-xs cible ek, pas E2. Retirer logs/GMP/KSM ou forcer des requests
-managées violerait le périmètre. Aucun Recreate destiné à masquer le déficit.
-Le profil Medium temporaire reste conservé **jusqu'à qualification réelle** ;
-aucun Medium n'est sélectionné dans les tfvars définitifs. Ne pas supprimer
-prématurément le secours ou mettre la certification à true pour passer un plan.
+**Small non qualifié, zéro worker non activé.** La protection reste false et
+DEV conserve min=1 dans son tfvars, sans override obligatoire. Même si la
+consommation instantanée est inférieure aux requests, le scheduler refuse la
+réplique supplémentaire. Les tests GitHub antérieurs et le scale-down 2→1
+restent acquis ; aucun nouveau test exhaustif ni trois jobs simultanés.
 
-## Migration et coût
+## Optimisations supportées et coût
 
-Le changement de DNS du cluster ne migre pas ses nœuds. Une mise à niveau vers
-la même version ne suffit pas. Migrer system puis workers, garder kube-dns,
-vérifier résolution interne/GitHub/GHCR sur chaque nœud et un nouveau worker,
-puis seulement retirer les deux anciennes répliques. Le Small unique peut
-interrompre ARC pendant rotation : arrêter les jobs et conserver un worker.
-[Procédure Google](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cloud-dns).
+Le retrait des pods DNS libére **130m CPU / 125 MiB** de requests. Aucun
+agent managé n'est redimensionné pour faire passer artificiellement le budget.
+La collecte ARC à 60s conserve toutes les métriques et deux cibles avec moitié
+moins de scrapes. Le maximum 3 ne réserve pas trois workers au repos ; le
+minimum de protection 1 continue en revanche à coûter un worker permanent.
 
-Cloud DNS : environ 3 zones DEV (0,60 USD/mois), 6 pour DEV+PROD (1,20 USD/mois),
-plus 0,40 USD/million de requêtes au premier palier ; forwarding éventuel en plus.
-GKE crée ses zones : aucune zone dupliquée dans Terraform. Le
-[modèle détaillé](COSTS-2026-12-04.md) reste valable pour VM/GKE/NAT/logs/GMP/states.
-Max=3 ne change pas le coût au repos ; le troisième worker ajoute ses heures,
-disque et NAT. Aucun volume de requêtes ni facture future n'est garanti.
-[Zones créées](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-cloud-dns),
-[prix DNS](https://cloud.google.com/dns/pricing).
+Cloud DNS est un service facturé : estimation précédente 0,60 USD/mois pour
+les trois zones DEV, puis requétes selon usage (premier palier 0,40 USD/million).
+Les zones sont créées par GKE, sans doublon Terraform.
+[Prix DNS](https://cloud.google.com/dns/pricing) · [Modèle de coûts](COSTS-2026-12-04.md).
 
-## Plans et tests
+Aucune réduction supplémentaire supportée ne résout ici le budget tout en
+conservant les fonctionnalités : logging DEFAULT est déjà le profil léger,
+réservations GKE non réductibles sous leur défaut, VPA GMP susceptible d'ajouter
+des composants et d'augmenter des requests. Les nouvelles réservations à partir
+de 1.36.6 ne justifient pas de changer le control plane ni de promettre une marge.
+[Réservations GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/plan-node-sizes) é
+[Configuration système](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-system-config).
+Le profil Medium temporaire reste conservé, non sélectionné, jusqu'é qualification.
 
-Backends GCS réels, workspace default : foundation DEV sans changement ; GKE
-DEV complet bloqué par protection de capacité ; ciblage DNS : une API à
-adopter/activer et une mise à jour en place du cluster. Runners DEV : deux
-adoptions de champs replicas et une mise à jour ARC max=3, aucune destruction.
-Foundation PROD propose cinq créations ; GKE/runners PROD échouent faute de
-VPC/cluster. Aucun plan PROD applicable complet ni déploiement n'est revendiqué.
+## Terraform et PROD
 
-Tests Terraform mockés : 5 GKE et 5 runners pour chacun des deux environnements
-(20 exécutions), couvrant 0–3, refus du zéro prématuré, DNS cluster scope et
-retrait des seuls champs replicas après confirmation. Lint/rendu Helm, validation
-client Kubernetes, actionlint et tests Python foundation complètent les contrôles.
-Les mocks ne qualifient ni Cloud DNS sur les nœuds actuels ni trois jobs réels.
-GitNexus HCL UNKNOWN est complété par références, schémas et plans ; les
-résultats all/compare sont contrôlés avant commit sans accepter partial/truncated.
+Provider kubectl 0.1.14 verrouillé pour ne gérer que replicas et la clé linear.
+Il préserve les objets GKE à la destruction (delete.skip=true). La transition
+removed/destroy=false conserve la clé ConfigMap déjà protégée, sans effacement
+ou import manuel. Les deux Deployments conservent leurs ressources managées.
+
+Plans DEV relus puis appliqués : deux mises à jour de pools, ARC max=3, adoption
+limitée des champs DNS ; aucune suppression distante. Les commandes finales
+sont natives : init, plan, apply et destroy, sans wrapper ni script ajouté.
+Tests ciblés runners modifiés : **5 réussis**, providers mockés ; pas de reprise
+des anciennes suites. La qualification DNS repose sur les tests réels ci-dessus.
+Plans finaux complets GKE et runners DEV : **aucun changement**, après les apply.
+
+PROD reste absent et intact : aucun apply. Le module commun prépare deux pools,
+Small fixe, workers cible 0–3, ARC 0–3, Cloud DNS et disques 30 Go. Le plan réel
+échoue sur masterpoulet-prod-vpc absent ; le prérequis foundation et le Secret
+ARC restent nécessaires. La précondition de capacité demeure active et les
+confirmations DNS PROD attendent sa future validation. Aucun déploiement
+PROD complet ou scale-to-zero réel n'est revendiqué.

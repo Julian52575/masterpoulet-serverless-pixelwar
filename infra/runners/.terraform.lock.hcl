@@ -44,3 +44,23 @@ provider "registry.terraform.io/hashicorp/kubernetes" {
     "zh:f5ac32d665c40e33fc46f4cfb589fb92b1bb836f47aabbec3a4aaf8e20eac220",
   ]
 }
+
+provider "registry.terraform.io/hashicorp-oss/kubectl" {
+  version     = "0.1.14"
+  constraints = "0.1.14"
+  hashes = [
+    "h1:QL3wyTYZUNZQLJaIhQrRVIaQaNfx7WRoS8XUIjrf8xA=",
+    "zh:022f1d9b61642f399f41d21719f8fc5a7b61dc5468ba1746aa930aa439aa7da8",
+    "zh:19669997e8f8e91306d0f5481f9cf90b60ae4cb1305d7f50c4d923ea9c4fb392",
+    "zh:476e532feeac99c9a3962ead8a97eb8fd0efe5a25059356f15d828745a22f874",
+    "zh:4e3905fc8ff0b2163800457dceadb0af85567f96125f7eb256f04e1f3723b382",
+    "zh:890df766e9b839623b1f0437355032a3c006226a6c200cd911e15ee1a9014e9f",
+    "zh:8983a71440c9385d716fecc78fdc377814cdf87ae4db89e2fb92b8fbe9a2423e",
+    "zh:9be6036d655565ddb8ebe453a33daae22607ed2b2feaa8c90a5621d3d6e66078",
+    "zh:d0921e9aa0987f109ee39a2bfa5690b87f0df7a7435f030200adf86b307b4782",
+    "zh:d3acf435b0201dbde0d344d1944f19401d0733b761a950f00c403ff12f398d79",
+    "zh:e433e6548d84e0ec6f832f8897b7b4e59c9e906b637e20806101cdbd4451249c",
+    "zh:ed829b36c9b6261f4789fa75282ae7f04a40e0ab5882606e52581a642d45c393",
+    "zh:f43dc201181e12c5c51a26bc50f4913edf6f783c2daa9af4055f043935209719",
+  ]
+}

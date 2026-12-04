@@ -43,9 +43,12 @@ variable "worker_node_selector" {
 }
 
 variable "worker_tolerations" {
-  description = "Must match GKE worker_node_taints; controllers and listeners do not tolerate them."
+  description = "Allow isolated workers and the managed-component capacity safeguard; controller/listener stay selected onto system."
   type        = list(object({ key = string, operator = string, value = string, effect = string }))
-  default     = [{ key = "workload", operator = "Equal", value = "worker", effect = "NoSchedule" }]
+  default = [
+    { key = "workload", operator = "Equal", value = "worker", effect = "NoSchedule" },
+    { key = "components.gke.io/gke-managed-components", operator = "Exists", value = "", effect = "NoSchedule" }
+  ]
 }
 
 variable "kubeconfig_path" {

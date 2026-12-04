@@ -45,5 +45,5 @@ resource "helm_release" "arc_controller" {
     }
   })]
 
-  depends_on = [kubernetes_config_map_v1_data.dns_autoscaler]
+  depends_on = [kubectl_manifest.dns_autoscaler_policy]
 }

@@ -1,3 +1,14 @@
+locals {
+  # Let managed components use the retained worker while Small is unqualified.
+  # Their existing toleration matches this taint; their pod specs stay untouched.
+  worker_pool_taints = (
+    var.system_machine_type == "e2-small" &&
+    !var.e2_small_capacity_verified && var.node_autoscaling.min >= 1
+    ? [{ key = "components.gke.io/gke-managed-components", value = "true", effect = "NO_SCHEDULE" }]
+    : var.worker_node_taints
+  )
+}
+
 resource "google_container_node_pool" "runners" {
   version            = var.node_version
   project            = var.project_id
@@ -38,7 +49,7 @@ resource "google_container_node_pool" "runners" {
     labels          = var.worker_node_labels
 
     dynamic "taint" {
-      for_each = var.worker_node_taints
+      for_each = local.worker_pool_taints
       content {
         key    = taint.value.key
         value  = taint.value.value

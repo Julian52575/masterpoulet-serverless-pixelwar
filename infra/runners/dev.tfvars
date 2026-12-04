@@ -5,3 +5,5 @@ node_pool_name           = "github-runners"
 runner_scale_set_name    = "masterpoulet-dev-gke"
 controller_chart_version = "0.15.0"
 arc_metrics_interval     = "60s"
+cloud_dns_nodes_verified = true
+retire_kube_dns          = true

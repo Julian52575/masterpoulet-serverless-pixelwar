@@ -1,4 +1,5 @@
 mock_provider "helm" {}
+mock_provider "kubectl" {}
 mock_provider "kubernetes" {
   mock_data "kubernetes_config_map_v1" {
     defaults = {
@@ -12,9 +13,10 @@ mock_provider "kubernetes" {
 run "dns_retirement_requires_node_verification" {
   command = plan
   variables {
-    retire_kube_dns = true
+    retire_kube_dns          = true
+    cloud_dns_nodes_verified = false
   }
-  expect_failures = [kubernetes_manifest.legacy_dns_autoscaler_scale]
+  expect_failures = [kubectl_manifest.legacy_dns_autoscaler_scale]
 }
 
 run "verified_dns_retirement_only_scales_replicas" {
@@ -24,8 +26,12 @@ run "verified_dns_retirement_only_scales_replicas" {
     cloud_dns_nodes_verified = true
   }
   assert {
-    condition     = alltrue([for deployment in kubernetes_manifest.legacy_dns_scale : deployment.manifest.spec.replicas == 0 && length(keys(deployment.manifest.spec)) == 1])
+    condition     = alltrue([for deployment in kubectl_manifest.legacy_dns_scale : deployment.manifest.spec.replicas == 0 && length(keys(deployment.manifest.spec)) == 1 && deployment.delete.skip])
     error_message = "Retire legacy DNS only through replica scaling, without modifying managed pod resources."
+  }
+  assert {
+    condition     = kubectl_manifest.legacy_dns_autoscaler_scale.manifest.spec.replicas == 0 && length(keys(kubectl_manifest.legacy_dns_autoscaler_scale.manifest.spec)) == 1 && kubectl_manifest.legacy_dns_autoscaler_scale.delete.skip
+    error_message = "The DNS autoscaler must also retain its managed pod spec and survive Terraform destroy."
   }
 }
 
@@ -37,7 +43,7 @@ run "restore_recorded_dns_policy" {
   }
 
   assert {
-    condition     = kubernetes_config_map_v1_data.dns_autoscaler.data["linear"] == var.dns_autoscaler_linear_override
+    condition     = kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"] == var.dns_autoscaler_linear_override && kubectl_manifest.dns_autoscaler_policy.delete.skip
     error_message = "Rollback must restore the captured DNS policy exactly without destroying the ConfigMap data resource."
   }
 }
@@ -47,10 +53,10 @@ run "zero_worker_control_path" {
 
   assert {
     condition = (
-      jsondecode(kubernetes_config_map_v1_data.dns_autoscaler.data["linear"]).min == 1 &&
-      jsondecode(kubernetes_config_map_v1_data.dns_autoscaler.data["linear"]).max == 1 &&
-      !jsondecode(kubernetes_config_map_v1_data.dns_autoscaler.data["linear"]).preventSinglePointFailure &&
-      jsondecode(kubernetes_config_map_v1_data.dns_autoscaler.data["linear"]).includeUnschedulableNodes
+      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).min == 1 &&
+      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).max == 1 &&
+      !jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).preventSinglePointFailure &&
+      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).includeUnschedulableNodes
     )
     error_message = "Workers must not add redundant DNS replicas on the single system node; preserve the other autoscaler settings."
   }
@@ -68,6 +74,7 @@ run "zero_worker_control_path" {
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.nodeSelector.workload == "worker" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.nodeSelector["cloud.google.com/gke-nodepool"] == "github-runners" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.tolerations[0].effect == "NoSchedule" &&
+      anytrue([for t in yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.tolerations : t.key == "components.gke.io/gke-managed-components" && t.operator == "Exists" && t.effect == "NoSchedule"]) &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).minRunners == 0 &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).maxRunners == 3
     )

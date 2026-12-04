@@ -22,6 +22,7 @@ run "capacity_and_isolation" {
   # Mocked approval exercises the desired topology; it is not live certification.
   variables {
     e2_small_capacity_verified = true
+    node_autoscaling           = { min = 0, max = 3 }
   }
 
   assert {
@@ -48,7 +49,7 @@ run "capacity_and_isolation" {
       google_container_node_pool.runners.node_config[0].labels.workload == "worker" &&
       one(google_container_node_pool.runners.node_config[0].taint).effect == "NO_SCHEDULE"
     )
-    error_message = "Workers must start at zero, have a total ceiling of two and reject untolerated pods."
+    error_message = "Qualified workers must start at zero, have a ceiling of three and reject untolerated pods."
   }
 
   assert {
@@ -82,6 +83,7 @@ run "unverified_small_blocks_scale_to_zero" {
 
   variables {
     e2_small_capacity_verified = false
+    node_autoscaling           = { min = 0, max = 3 }
   }
 
   expect_failures = [google_container_node_pool.runners]
@@ -99,6 +101,10 @@ run "small_probe_keeps_permanent_workers" {
     condition     = google_container_node_pool.runners.autoscaling[0].total_min_node_count == 1
     error_message = "Capacity experiments must keep the original worker pool available."
   }
+  assert {
+    condition     = one(google_container_node_pool.runners.node_config[0].taint).key == "components.gke.io/gke-managed-components" && one(google_container_node_pool.runners.node_config[0].taint).effect == "NO_SCHEDULE"
+    error_message = "The retained worker must accept existing managed-component tolerations without opening scheduling to ordinary untolerated workloads."
+  }
 }
 
 run "medium_fallback_keeps_scale_to_zero" {
@@ -107,6 +113,7 @@ run "medium_fallback_keeps_scale_to_zero" {
   variables {
     system_machine_type        = "e2-medium"
     e2_small_capacity_verified = false
+    node_autoscaling           = { min = 0, max = 3 }
   }
 
   assert {
@@ -123,6 +130,7 @@ run "reject_extra_permanent_system_nodes" {
 
   variables {
     system_node_count = 2
+    node_autoscaling  = { min = 0, max = 3 }
   }
 
   expect_failures = [var.system_node_count, google_container_node_pool.runners]

@@ -116,14 +116,15 @@ force-with-lease expectation. Never apply or destroy infrastructure for a rebase
 
 ## Website quota differs from Discord
 
-**Error:** after `/admin ratelimit <user> 2000` in Discord, the website and `GET /api/quota` on dev still show a limit of 20 for that user.
+**Error:** after `/admin ratelimit <user> 2000` (then `4000`) in Discord, which answered that the user "can now draw 4000 pixels per minute", the website and `GET /api/quota` on dev still show a limit of 20 for that user.
 
 **Occurrence:** 2026-12-04, on dev.
 
-**Cause:** the slash command never reached dev. In the 30 days before, the dev API Gateway logged no `/interactions` request at all (only `/api/*` from the website), and dev's Firestore had no `limits` document. The Discord application's *Interactions Endpoint URL* pointed at another deployment, so the limit was stored in that deployment's Firestore. The website reads dev's, where the user still has the default of 20.
+**Cause:** two different Discord applications. The slash commands were answered by `rulian-test-pixelwar`, while the dev website logs in with `Pixelwar-Masterpoulet-dev` (the `DISCORD_CLIENT_ID` of the `dev` GitHub environment). The first one's *Interactions Endpoint URL* points at another backend, which stored the limit in its own Firestore. Dev never saw the command: its API Gateway logged no `/interactions` request at all in 30 days (only `/api/*` from the website), and its Firestore had no `limits` document, so the website correctly shows the default of 20. Pointing `rulian-test-pixelwar` at dev would not work either: discord-proxy only accepts interactions signed for the public key in the `discord-public-key` secret, which is the dev application's.
 
 **Solution:**
 
-1. Find where the commands go: `terraform output gateway_host` in `infra/serverless/functions` for the environment, and compare it with *Developer Portal → General Information → Interactions Endpoint URL*. It must be `https://<gateway_host>/interactions`.
-2. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
-3. Run `/admin ratelimit` again once the endpoint is right. The website follows it without a reload (it listens to `limits/<user id>`).
+1. Use the environment's own application for commands: invite `Pixelwar-Masterpoulet-dev`'s bot to the server and register its commands with its id and bot token (`register-commands.js`, [README 1.7](../README.md#17-finish-in-the-discord-portal)).
+2. Check its *Developer Portal → General Information → Interactions Endpoint URL* is `https://<gateway_host>/interactions` (`terraform output gateway_host` in `infra/serverless/functions`).
+3. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
+4. Run `/admin ratelimit` again from that application's commands. The website follows it without a reload (it listens to `limits/<user id>`).

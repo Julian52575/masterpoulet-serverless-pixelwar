@@ -81,6 +81,29 @@ locals {
     "pixelwar-trace-request-lines"  = { display_name = "Pixelwar: 20 latest requests, step by step across services", file = "request-lines.sql" }
     "pixelwar-trace-admin-commands" = { display_name = "Pixelwar: admin commands (/admin, /snapshot)", file = "admin-commands.sql" }
     "pixelwar-trace-failure-count"  = { display_name = "Pixelwar: failures by service and reason", file = "failures.sql" }
+    "pixelwar-discord-latency"      = { display_name = "Pixelwar Discord: command response times against the 3 s deadline", file = "discord-latency.sql" }
+  }
+
+  # The functions behind the Discord bot. Their own logs stay in _Default, the default scope.
+  discord_services = ["discord-proxy", "admin-cmd", "draw-pixel", "get-canvas", "snapshot-worker", "snapshot-notifier"]
+  discord_scope    = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=(${join(" OR ", [for s in local.discord_services : "\"${s}\""])})"
+
+  discord_filter_queries = {
+    "pixelwar-discord-instance-starts" = {
+      display_name = "Pixelwar Discord: instance starts (cold starts) and their startup probes"
+      filter       = "${local.discord_scope} AND log_id(\"run.googleapis.com/varlog/system\") AND (textPayload:\"Starting new instance\" OR textPayload:\"STARTUP\")"
+      summary      = ["resource.labels.service_name", "resource.labels.revision_name"]
+    }
+    "pixelwar-discord-proxy-requests" = {
+      display_name = "Pixelwar Discord: interactions reaching discord-proxy, with latency"
+      filter       = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"discord-proxy\" AND log_id(\"run.googleapis.com/requests\")"
+      summary      = ["httpRequest.status", "httpRequest.latency"]
+    }
+    "pixelwar-discord-problems" = {
+      display_name = "Pixelwar Discord: warnings and errors of the bot functions"
+      filter       = "${local.discord_scope} AND severity>=WARNING"
+      summary      = ["resource.labels.service_name", "jsonPayload.message"]
+    }
   }
 }
 
@@ -110,5 +133,24 @@ resource "google_logging_saved_query" "trace_sql" {
 
   ops_analytics_query {
     sql_query_text = templatefile("${path.module}/queries/${each.value.file}", { view = local.traces_view })
+  }
+}
+
+resource "google_logging_saved_query" "discord_filter" {
+  for_each     = local.discord_filter_queries
+  parent       = "projects/${var.project_id}"
+  location     = "global"
+  name         = each.key
+  display_name = each.value.display_name
+  visibility   = "SHARED"
+
+  logging_query {
+    filter = each.value.filter
+    dynamic "summary_fields" {
+      for_each = each.value.summary
+      content {
+        field = summary_fields.value
+      }
+    }
   }
 }

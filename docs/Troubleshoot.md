@@ -120,7 +120,7 @@ force-with-lease expectation. Never apply or destroy infrastructure for a rebase
 
 **Occurrence:** 2026-12-04, on dev.
 
-**Cause:** two different Discord applications. The slash commands were answered by `rulian-test-pixelwar`, while the dev website logs in with `Pixelwar-Masterpoulet-dev` (the `DISCORD_CLIENT_ID` of the `dev` GitHub environment). The first one's *Interactions Endpoint URL* points at another backend, which stored the limit in its own Firestore. Dev never saw the command: its API Gateway logged no `/interactions` request at all in 30 days (only `/api/*` from the website), and its Firestore had no `limits` document, so the website correctly shows the default of 20. Pointing `rulian-test-pixelwar` at dev would not work either: discord-proxy only accepts interactions signed for the public key in the `discord-public-key` secret, which is the dev application's.
+**Cause:** two different Discord applications. The slash commands were answered by `rulian-test-pixelwar`, while the dev website logs in with `Pixelwar-Masterpoulet-dev` (the `DISCORD_CLIENT_ID` of the `dev` GitHub environment). The first one's *Interactions Endpoint URL* points at `pixelwar-d9xkdrxi.ew.gateway.dev`, the gateway of the `rulian-test` project: a separate deployment of 17 November, which stored the limit in its own Firestore (5 pixels, `limits/<user> = 4000`). The same split explains why Discord's `/snapshot` showed only the few pixels drawn from Discord, while the website and dev's scheduled snapshots showed dev's 5099. Dev never saw the command: its API Gateway logged no `/interactions` request at all in 30 days (only `/api/*` from the website), and its Firestore had no `limits` document, so the website correctly shows the default of 20. Pointing `rulian-test-pixelwar` at dev would not work either: discord-proxy only accepts interactions signed for the public key in the `discord-public-key` secret, which is the dev application's.
 
 **Solution:**
 
@@ -128,3 +128,13 @@ force-with-lease expectation. Never apply or destroy infrastructure for a rebase
 2. Check its *Developer Portal → General Information → Interactions Endpoint URL* is `https://<gateway_host>/interactions` (`terraform output gateway_host` in `infra/serverless/functions`).
 3. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
 4. Run `/admin ratelimit` again from that application's commands. The website follows it without a reload (it listens to `limits/<user id>`).
+
+## Discord commands fail when the bot was idle
+
+**Error:** after a quiet period, the first slash command shows *The application did not respond*; the same command run again works.
+
+**Occurrence:** 2026-12-04, on the `rulian-test` deployment (same code path as dev).
+
+**Cause:** Discord abandons an interaction that gets no answer within 3 s. A cold `discord-proxy` (new instance, Node.js start, secret and clients loaded) answered in 2.7 to 3.4 s, a warm one in 0.15 to 0.8 s (Cloud Run request logs: each slow request follows a *Starting new instance* line).
+
+**Solution:** `discord-proxy` keeps one instance warm (`min_instances = 1` in `infra/serverless/functions/functions.tf`). Check on the **Discord bot** dashboard (*discord-proxy latency against the 3 s deadline*, *cold start times*); the alert *discord-proxy close to Discord's 3 s deadline* fires if p99 goes above 2.5 s again.

@@ -66,7 +66,7 @@ variable "controller_chart_version" {
 }
 
 variable "controller_resources" {
-  description = "25m exceeds the measured 48h CPU peak (6.48m); retain memory and burst limits. Validate under two concurrent jobs."
+  description = "25m exceeds the seven-day sampled CPU peak across controller incarnations (9.56m); retain 64Mi and burst limits. Validate under two concurrent jobs."
   type = object({
     requests = object({ cpu = string, memory = string })
     limits   = object({ cpu = string, memory = string })
@@ -78,14 +78,25 @@ variable "controller_resources" {
 }
 
 variable "listener_resources" {
-  description = "25m exceeds the measured 48h CPU peak (2.35m); retain memory and burst limits."
+  description = "Seven-day sampled peaks: 3.45m CPU and 19.70Mi memory. Reserve 10m/32Mi, retain 500m/256Mi burst limits, and verify under two jobs."
   type = object({
     requests = object({ cpu = string, memory = string })
     limits   = object({ cpu = string, memory = string })
   })
   default = {
-    requests = { cpu = "25m", memory = "64Mi" }
+    requests = { cpu = "10m", memory = "32Mi" }
     limits   = { cpu = "500m", memory = "256Mi" }
+  }
+}
+
+variable "arc_metrics_interval" {
+  description = "Approved 60s ARC collection retains all metrics and targets at half the former sample volume; 30s restores the previous resolution."
+  type        = string
+  default     = "60s"
+
+  validation {
+    condition     = contains(["30s", "60s"], var.arc_metrics_interval)
+    error_message = "Use the approved 60s interval or the previous 30s interval."
   }
 }
 

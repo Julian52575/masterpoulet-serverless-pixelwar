@@ -4,20 +4,25 @@
 
 ## Architecture finalisée le 4 décembre 2026
 
-**[Rapport actuel, plans et budget](VALIDATION-2026-12-04.md) ·
+**[Rapport actuel, plans et budget](E2-SMALL-VALIDATION.md) ·
 [Commandes PowerShell, points d'arrêt et rollback](MIGRATION.md)**
 
-L'utilisateur a autorisé e2-medium après constat que e2-small ne permet plus
-de conserver l'observabilité déployée par l'équipe. Le budget actuel est
-811m/1 427,13Mi au repos et 921m/1 542,13Mi pendant le rollout DNS. Le CPU reste
-à contrôler sur le vrai nœud ; les rollouts doivent être séquentiels.
+La cible redevient **e2-small**, mais elle reste **non homologuée** et le
+scale-to-zero est bloqué par une précondition tant que
+e2_small_capacity_verified=false. Le listener est ajusté à 10m/32Mi d'après
+sept jours de mesures et arc-metrics passe à 60s après accord explicite.
+Budget kube-dns actuel : 796m/1 395,13Mi au repos, 906m/1 510,13Mi pendant
+le rollout DNS ; ce dernier dépasse le plafond RAM e2-small. Le profil de
+secours [e2-medium](profiles/e2-medium.tfvars) conserve le chemin dd4b920.
+Les [coûts complets](COSTS-2026-12-04.md) dépassent 20 USD/mois pour les deux
+VM seules. Aucune observabilité ni fonctionnalité réseau n'est supprimée.
 
 | Paramètre | DEV | PROD |
 | --- | --- | --- |
 | Projet / cluster cible | masterpoulet-dev / masterpoulet-dev-gke | masterpoulet-prod / masterpoulet-prod-gke |
 | Région / zone | europe-west1 / europe-west1-b | europe-west3 / europe-west3-b |
 | Backend, workspace default | masterpoulet_bucket / gke/dev | masterpoulet_prod_bucket / gke/prod |
-| system cible | 1 e2-medium fixe, sans autoscaling | identique |
+| system cible | 1 e2-small fixe, sans autoscaling ; validation bloquée | identique |
 | github-runners cible | e2-standard-2, total min=0/max=2 | identique |
 | Disques | 30 Go pd-standard sur chaque nœud | identique |
 | deletion_protection | false | true |
@@ -49,8 +54,8 @@ un ancien state. Aucun apply ou destroy n'a été exécuté pour cette finalisat
 
 **Historique du 20 novembre** : les mesures, limites et décisions ci-dessous
 décrivent les 18 pods d'alors. Les trois nouveaux pods d'observabilité rendent
-cette ancienne conclusion e2-small obsolète. La cible actuelle est e2-medium,
-avec ARC 25m/64Mi par processus ; consulter le rapport du 4 décembre ci-dessus.
+cette ancienne conclusion e2-small obsolète. La cible actuelle e2-small reste bloquée ; le secours est e2-medium.
+Consulter le rapport détaillé actuel ci-dessus pour les ressources ARC.
 Les budgets, plans et conditions e2-small qui suivent sont conservés comme
 trace d'audit, et ne constituent plus une instruction de déploiement.
 

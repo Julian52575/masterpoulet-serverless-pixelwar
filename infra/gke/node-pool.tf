@@ -57,6 +57,15 @@ resource "google_container_node_pool" "runners" {
 
   lifecycle {
     ignore_changes = [initial_node_count]
+
+    precondition {
+      condition = (
+        var.system_machine_type != "e2-small" ||
+        var.node_autoscaling.min >= 1 ||
+        var.e2_small_capacity_verified
+      )
+      error_message = "e2-small is not qualified for scale-to-zero. Keep workers at min=1 during the capacity probe, or use the e2-medium fallback. Real allocatable capacity, peaks and rollouts must pass before e2_small_capacity_verified can be true; the current audited DNS rollout does not fit."
+    }
   }
 }
 

@@ -108,9 +108,15 @@ variable "system_node_pool_name" {
 }
 
 variable "system_machine_type" {
-  description = "Approved e2-medium preserves deployed observability; e2-small cannot cover the audited DNS rollout. Validate real allocatable CPU and RAM before migration."
+  description = "Requested e2-small target, not yet qualified. Keep workers until real capacity, peaks and rollouts pass; e2-medium remains the dd4b920 fallback."
   type        = string
-  default     = "e2-medium"
+  default     = "e2-small"
+}
+
+variable "e2_small_capacity_verified" {
+  description = "False until a real e2-small passes the documented capacity, peak, rollout and runner tests. Current audit fails; never set true merely to make a plan pass."
+  type        = bool
+  default     = false
 }
 
 variable "system_node_count" {
@@ -119,8 +125,8 @@ variable "system_node_count" {
   default     = 1
 
   validation {
-    condition     = var.system_node_count >= 1 && floor(var.system_node_count) == var.system_node_count
-    error_message = "Keep at least one permanent system node."
+    condition     = var.system_node_count == 1
+    error_message = "The target architecture has exactly one permanent system node."
   }
 }
 

@@ -4,13 +4,14 @@
 
 ## Configuration du 4 décembre 2026
 
-[Audit actuel et plans](../gke/VALIDATION-2026-12-04.md) ·
+[Audit actuel et plans](../gke/E2-SMALL-VALIDATION.md) ·
 [Migration PowerShell et rollback](../gke/MIGRATION.md)
 
 DEV possède trois releases dont arc-metrics, préservée avec les deux
 PodMonitoring et les endpoints métriques controller/listener. PROD a été
 supprimé avant cette session : aucune migration ni connectivité PROD n'est
-attestée. System vise désormais e2-medium après accord explicite de l'utilisateur.
+attestée. System vise e2-small, non homologué ; e2-medium reste le secours dd4b920.
+La collecte ARC passe à 60s après accord explicite, sans suppression de métriques.
 
 
 Charts officiels 0.15.0, providers Helm 3.3.0 et Kubernetes 3.5.0 verrouillés. Controller arc dans
@@ -32,12 +33,13 @@ donc pas nécessairement de runner ARC.
 | Composant | Placement | CPU request / limit | RAM request / limit |
 | --- | --- | --- | --- |
 | Controller | workload=system | 25m / 500m | 64Mi / 256Mi |
-| Listener | workload=system | 25m / 500m | 64Mi / 256Mi |
+| Listener | workload=system | 10m / 500m | 32Mi / 256Mi |
 | Runner | workload=worker ET pool github-runners | 500m / 1 | 512Mi / 1Gi |
 
 Seul le runner tolère workload=worker:NoSchedule. Les requests ARC deviennent
-25m/64Mi par processus sur e2-medium ; les maxima CPU récents sur 48h sont
-6,48m pour le controller et 2,35m pour le listener.
+25m/64Mi pour le controller et 10m/32Mi pour le listener. Sur sept jours,
+les maxima CPU sont 9,56m (controller, plusieurs incarnations) et 3,45m
+(listener) ; les pics RAM de leurs incarnations actuelles sont 46,32Mi/19,70Mi.
 Les limites restent 500m/256Mi et doivent être vérifiées sous deux vrais jobs.
 Le runner conserve son image
 ghcr.io/actions/actions-runner:2.338.2 et son stockage éphémère 2Gi/6Gi (correctif frontend conservé).
@@ -51,7 +53,7 @@ Deux runners de 500m peuvent tenir sur **un seul** e2-standard-2 : deux jobs
 ne garantissent pas deux nœuds. Le deuxième nœud démarre si la capacité l'exige.
 
 Le plan DEV donne 1 adoption de données DNS, 2 mises à jour
-Helm en place, 0 suppression ; arc-metrics reste inchangée. Le plan réel PROD
+Helm pour ARC et une pour arc-metrics (intervalle 60s), 0 suppression. Le plan réel PROD
 est bloqué par l'absence de cluster ; ses tfvars sont couverts par les tests
 mockés. DEV rétablit aussi atomic=true du controller.
 La nouvelle ressource kubernetes_config_map_v1_data ne crée pas de ConfigMap :
@@ -176,3 +178,11 @@ avait réussi. Cela ne prouve pas le fonctionnement des pools proposés ici.
 Ne pas copier le PAT dans Git, tfvars, values, logs ou plans publiés.
 Restaurer un Secret perdu depuis sa source sécurisée, hors Terraform.
 Ne pas supprimer des CRD ARC encore utilisées par une autre release.
+
+## Fréquence et rollback d'observabilité
+
+arc_metrics_interval=60s conserve les deux PodMonitoring, les mêmes séries et
+la collecte KSM à 30s. Aucun gain RAM d'agent n'est garanti. Le profil
+profiles/dd4b920.tfvars restaure la résolution ARC 30s et les requests listener
+25m/64Mi via un plan Terraform, sans supprimer arc-metrics ni revenir à un
+ancien state. Les coûts et limites sont dans le [rapport actuel](../gke/E2-SMALL-VALIDATION.md).

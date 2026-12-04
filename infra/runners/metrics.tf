@@ -16,7 +16,7 @@ resource "helm_release" "arc_metrics" {
   max_history = 3
   lint        = true
 
-  values = [yamlencode({ port = local.metrics_port, interval = "30s" })]
+  values = [yamlencode({ port = local.metrics_port, interval = var.arc_metrics_interval })]
 
   depends_on = [helm_release.arc_runner_scale_set]
 }

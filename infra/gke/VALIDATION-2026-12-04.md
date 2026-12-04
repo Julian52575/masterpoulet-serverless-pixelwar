@@ -1,5 +1,10 @@
 # Finalisation Terraform du 4 décembre 2026
 
+**Référence historique du commit dd4b920, profil e2-medium.** La poursuite de
+l'objectif e2-small, les mesures détaillées, les tests et les plans suivants
+sont dans le [nouveau rapport](E2-SMALL-VALIDATION.md). La migration e2-small
+reste bloquée ; les [commandes opérateur](MIGRATION.md) sont actualisées.
+
 [Procédure PowerShell et rollback](MIGRATION.md) · [Architecture](README.md)
 
 ## Synchronisation et périmètre

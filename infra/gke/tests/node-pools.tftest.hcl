@@ -19,10 +19,15 @@ mock_provider "google" {
 run "capacity_and_isolation" {
   command = plan
 
+  # Mocked approval exercises the desired topology; it is not live certification.
+  variables {
+    e2_small_capacity_verified = true
+  }
+
   assert {
     condition = (
       google_container_node_pool.system.node_count == 1 &&
-      google_container_node_pool.system.node_config[0].machine_type == "e2-medium" &&
+      google_container_node_pool.system.node_config[0].machine_type == "e2-small" &&
       google_container_node_pool.system.node_config[0].disk_size_gb == 30 &&
       google_container_node_pool.system.name == "system" &&
       google_container_node_pool.system.location == var.zone &&
@@ -65,4 +70,55 @@ run "capacity_and_isolation" {
     )
     error_message = "Omit optional storage and DNS cache only; preserve core networking and system observability."
   }
+}
+
+run "unverified_small_blocks_scale_to_zero" {
+  command = plan
+
+  variables {
+    e2_small_capacity_verified = false
+  }
+
+  expect_failures = [google_container_node_pool.runners]
+}
+
+run "small_probe_keeps_permanent_workers" {
+  command = plan
+
+  variables {
+    e2_small_capacity_verified = false
+    node_autoscaling           = { min = 1, max = 2 }
+  }
+
+  assert {
+    condition     = google_container_node_pool.runners.autoscaling[0].total_min_node_count == 1
+    error_message = "Capacity experiments must keep the original worker pool available."
+  }
+}
+
+run "medium_fallback_keeps_scale_to_zero" {
+  command = plan
+
+  variables {
+    system_machine_type        = "e2-medium"
+    e2_small_capacity_verified = false
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.system.node_config[0].machine_type == "e2-medium" &&
+      google_container_node_pool.runners.autoscaling[0].total_min_node_count == 0
+    )
+    error_message = "Keep the previous e2-medium path available without waiving e2-small safety."
+  }
+}
+
+run "reject_extra_permanent_system_nodes" {
+  command = plan
+
+  variables {
+    system_node_count = 2
+  }
+
+  expect_failures = [var.system_node_count, google_container_node_pool.runners]
 }

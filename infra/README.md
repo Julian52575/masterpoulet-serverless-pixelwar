@@ -1,9 +1,11 @@
 # Infrastructure Masterpoulet — guide de l'équipe
 
-**Mise à jour du 4 décembre 2026 :** cible system **e2-medium** autorisée,
-observabilité conservée ; DEV reste sur l'ancien pool, PROD a été supprimé.
-Voir le [rapport daté](gke/VALIDATION-2026-12-04.md) et la
-[procédure native PowerShell](gke/MIGRATION.md) avant tout déploiement.
+**Mise à jour du 4 décembre 2026 :** retour à la cible system **e2-small**,
+avec observabilité conservée, listener 10m/32Mi et collecte ARC 60s autorisée.
+**Migration e2-small bloquée faute de marge RAM**, secours e2-medium conservé.
+DEV reste sur l'ancien pool ; PROD est supprimé. Voir le
+[rapport détaillé](gke/E2-SMALL-VALIDATION.md), les [coûts](gke/COSTS-2026-12-04.md)
+et la [procédure PowerShell](gke/MIGRATION.md) avant tout déploiement.
 
 Guide des trois développeurs du projet EPITECH **Masterpoulet Serverless Pixel
 War**. Commencer ici, puis consulter le [réseau foundation](foundation/README.md)
@@ -127,7 +129,7 @@ Les verrous sont distincts : ne pas modifier les deux stacks simultanément.
 | Réseau ciblé | VPC/subnet/Router/NAT présents ; plan foundation sans changement | VPC/subnet/Router/NAT absents ; state vide, plan foundation : 5 créations |
 | Cluster GKE | masterpoulet-dev-gke RUNNING, ancien pool github-runners 1–2 | Aucun cluster ; state GKE vide |
 | ARC | arc, arc-metrics, masterpoulet-dev-gke ; 21 pods système/ARC au total | Absent avec le cluster ; state runners vide |
-| Cible approuvée | system : 1 e2-medium ; workers : total 0–2 | Identique, remise en service à coordonner avant tout plan GKE/runners valide |
+| Cible demandée / secours | system : 1 e2-small non homologué / e2-medium de secours ; workers : total 0–2 | Identique, remise en service à coordonner |
 
 Le [rapport actuel](gke/VALIDATION-2026-12-04.md) distingue les plans réellement
 exécutés des validations bloquées en PROD. Le cluster et le VPC PROD ont été
@@ -472,6 +474,11 @@ terraform test -var-file=dev.tfvars puis prod.tfvars. Les tests applicatifs
 restent indépendants de la migration.
 
 ## Coûts et économies
+
+Le [calcul actualisé](gke/COSTS-2026-12-04.md) utilise les prix catalogue lus le
+4 décembre, les vrais volumes facturables et les hypothèses explicites. Deux
+e2-small seuls coûtent 29,21 USD/mois ; le total historique souhaité sous 20 USD
+n'est pas possible aux tarifs publics avec deux clusters permanents.
 
 **Modèle historique e2-small du 20 novembre**, conservé pour comparaison.
 Depuis la décision du 4 décembre, le système utilise e2-medium : les montants

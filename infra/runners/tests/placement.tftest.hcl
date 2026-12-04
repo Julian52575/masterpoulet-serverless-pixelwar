@@ -59,8 +59,8 @@ run "zero_worker_control_path" {
       yamldecode(helm_release.arc_controller.values[0]).resources.requests.memory == "64Mi" &&
       yamldecode(helm_release.arc_controller.values[0]).resources.requests.cpu == "25m" &&
       yamldecode(helm_release.arc_controller.values[0]).resources.limits.memory == "256Mi" &&
-      yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.memory == "64Mi" &&
-      yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.cpu == "25m" &&
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.memory == "32Mi" &&
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.cpu == "10m" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.limits.memory == "256Mi"
     )
     error_message = "ARC requests must fit the audited budget while retaining the existing burst limits."
@@ -72,6 +72,7 @@ run "zero_worker_control_path" {
       yamldecode(helm_release.arc_controller.values[0]).metrics.listenerAddr == ":8080" &&
       helm_release.arc_metrics.name == "arc-metrics" &&
       helm_release.arc_metrics.namespace == "arc-systems" &&
+      yamldecode(helm_release.arc_metrics.values[0]).interval == "60s" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.containers[0].resources.requests["ephemeral-storage"] == "2Gi" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.containers[0].resources.limits["ephemeral-storage"] == "6Gi"
     )
@@ -85,5 +86,18 @@ run "zero_worker_control_path" {
       yamldecode(helm_release.arc_runner_scale_set.values[0]).githubConfigSecret == "arc-rw"
     )
     error_message = "Preserve existing runner routing and authentication."
+  }
+}
+
+run "restore_previous_scrape_resolution" {
+  command = plan
+
+  variables {
+    arc_metrics_interval = "30s"
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.arc_metrics.values[0]).interval == "30s" && helm_release.arc_metrics.name == "arc-metrics"
+    error_message = "Restore the original resolution without renaming or removing the metrics release."
   }
 }

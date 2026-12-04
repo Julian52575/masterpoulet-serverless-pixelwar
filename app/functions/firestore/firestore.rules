@@ -14,6 +14,12 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // One user's limit, so the website follows /admin ratelimit without polling. No list: only by user id.
+    match /limits/{userId} {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

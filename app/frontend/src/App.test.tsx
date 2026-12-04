@@ -330,10 +330,13 @@ describe('App', () => {
     await waitFor(() => expect(calls('/api/pixels')).toHaveLength(25))
   })
 
-  it('resumes a buffer waiting out the old limit once a read shows it was raised', async () => {
+  it('resumes a buffer waiting out the old limit once an admin raises it', async () => {
     sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
     replies['/api/quota'] = { body: { limit: 20, remaining: 0, reset_in_ms: 60000, paused: false } }
     const { click } = await setup()
+    await waitFor(() => expect(docListeners.has('limits/80351110224678912')).toBe(true))
+    act(() => docListeners.get('limits/80351110224678912')!({ exists: () => false, data: () => ({}) }))
     fireEvent.click(screen.getByRole('button', { name: 'Hide Discord panel' }))
     await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('0/20 px'))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Buffer' }))
@@ -344,9 +347,36 @@ describe('App', () => {
 
     replies['/api/quota'] = { body: { limit: 100, remaining: 100, reset_in_ms: 59000, paused: false } }
     replies['/api/pixels'] = { status: 202, body: { accepted: 1, limit: 100, remaining: 99, reset_in_ms: 59000 } }
-    fireEvent(document, new Event('visibilitychange'))
+    act(() => docListeners.get('limits/80351110224678912')!({ exists: () => true, data: () => ({ limit: 100 }) }))
     await waitFor(() => expect(calls('/api/pixels')).toHaveLength(4))
     expect(screen.getByLabelText('Pixels left')).toHaveTextContent('/100 px')
+  })
+
+  it('reads the quota only when the limit changes, never on a timer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'setTimeout'] })
+    try {
+      sessionStorage.setItem('pixelwar_token', 'tok')
+      replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+      replies['/api/quota'] = { body: { limit: 20, remaining: 20, reset_in_ms: 60000, paused: false } }
+      await setup()
+      await waitFor(() => expect(docListeners.has('limits/80351110224678912')).toBe(true))
+      const before = calls('/api/quota').length
+      await act(async () => {
+        vi.advanceTimersByTime(5 * 60_000)
+      })
+      expect(calls('/api/quota')).toHaveLength(before)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads the quota once when the Discord profile is unavailable', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { status: 500 }
+    replies['/api/quota'] = { body: { limit: 30, remaining: 30, reset_in_ms: 60000, paused: false } }
+    await setup()
+    await waitFor(() => expect(calls('/api/quota')).toHaveLength(1))
+    expect([...docListeners.keys()].some((k) => k.startsWith('limits/'))).toBe(false)
   })
 
   it('does not read the quota while logged out', async () => {

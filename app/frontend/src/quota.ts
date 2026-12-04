@@ -4,9 +4,6 @@ export type Quota = { limit: number; remaining: number; resetAt: number }
 // Shown until `GET /api/quota` or a draw reply tells the user's own limit.
 export const DEFAULT_LIMIT = 20
 
-// How often the quota is read again, so an admin's `/admin ratelimit` shows up without a draw.
-export const QUOTA_POLL_MS = 15_000
-
 export const clock = () => performance.now()
 
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0

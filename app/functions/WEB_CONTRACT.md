@@ -71,7 +71,7 @@ Every answer to a draw also carries an `x-request-id` header (readable across or
 
 ### Quota read
 
-`GET /api/quota` (same `Authorization` header) answers `200 { "limit", "remaining", "reset_in_ms", "paused" }`: the user's quota now, without drawing. The website reads it at login and then every 15 s, so a `/admin ratelimit` on the user shows up, and is drawn up to, without waiting for a draw reply. It is not traced: it changes nothing. `401` and `503` mean the same as for a draw.
+`GET /api/quota` (same `Authorization` header) answers `200 { "limit", "remaining", "reset_in_ms", "paused" }`: the user's quota now, without drawing. The website reads it at login and again whenever the Firestore listener on `limits/<user id>` reports a change (no polling), so a `/admin ratelimit` on the user shows up, and is drawn up to, without waiting for a draw reply. It is not traced: it changes nothing. `401` and `503` mean the same as for a draw.
 
 ## 5. Reads and real time (Firestore)
 

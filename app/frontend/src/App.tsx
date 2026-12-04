@@ -26,7 +26,7 @@ import { cellsToPaint, colorAt, type Stroke } from './brush'
 import { shapeCells, type Brush } from './shapes'
 import { ImageError, loadImage, stampStroke, svgRaster, toStamp, type ImageSource, type Stamp } from './image'
 import { countCells, enqueue, nextPixel, settle, type Pending, type PixelBody } from './buffer'
-import { clock, DEFAULT_LIMIT, isLimited, QUOTA_POLL_MS, quotaFromRead, quotaFromReply, remainingAt, type Quota } from './quota'
+import { clock, DEFAULT_LIMIT, isLimited, quotaFromRead, quotaFromReply, remainingAt, type Quota } from './quota'
 import { ToolPanel, type Grids, type Info, type Mode } from './ToolPanel'
 import { MAX_DRAWS, type Draw } from './DrawFeed'
 import { loadView, saveView } from './view'
@@ -295,7 +295,9 @@ export default function App({
   }, [token])
 
   // Draw replies only tell the limit after a draw, so a raised limit would stay unseen while the
-  // user waits out the old one: read it at login and every QUOTA_POLL_MS while the tab is visible.
+  // user waits out the old one. `/admin ratelimit` writes limits/<user id>: listening to it reads
+  // the quota again on each change, without polling.
+  const profileId = profile?.id
   useEffect(() => {
     if (!token) return
     let live = true
@@ -308,18 +310,19 @@ export default function App({
         const next = quotaFromRead(await res.json().catch(() => null), clock())
         if (live && next && seq === drawSeq.current) setQuota(next)
       } catch {
-        // The next poll or draw reply catches up.
+        // The next change or draw reply catches up.
       }
     }
-    read()
-    const timer = window.setInterval(read, QUOTA_POLL_MS)
+    // The listener's first snapshot does the initial read; without the profile, read once.
+    // A listener error (rules not deployed yet) leaves the draw replies to update the quota.
+    const unsub = db && profileId ? onSnapshot(doc(db, 'limits', profileId), () => void read(), () => {}) : (read(), undefined)
     document.addEventListener('visibilitychange', read)
     return () => {
       live = false
-      window.clearInterval(timer)
+      unsub?.()
       document.removeEventListener('visibilitychange', read)
     }
-  }, [token, apiBase])
+  }, [token, apiBase, db, profileId])
 
   useEffect(() => {
     gridsRef.current = grids

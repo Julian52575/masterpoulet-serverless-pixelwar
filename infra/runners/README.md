@@ -2,7 +2,16 @@
 
 [Guide et coûts](../README.md) · [Migration et rollback](../gke/README.md)
 
-## Configuration du 20 novembre 2026
+## Configuration du 4 décembre 2026
+
+[Audit actuel et plans](../gke/VALIDATION-2026-12-04.md) ·
+[Migration PowerShell et rollback](../gke/MIGRATION.md)
+
+DEV possède trois releases dont arc-metrics, préservée avec les deux
+PodMonitoring et les endpoints métriques controller/listener. PROD a été
+supprimé avant cette session : aucune migration ni connectivité PROD n'est
+attestée. System vise désormais e2-medium après accord explicite de l'utilisateur.
+
 
 Charts officiels 0.15.0, providers Helm 3.3.0 et Kubernetes 3.5.0 verrouillés. Controller arc dans
 arc-systems, service account arc-controller ; scale set dans arc-runners.
@@ -14,24 +23,24 @@ conservés. Terraform référence uniquement le nom du Secret, sans lire sa vale
 | DEV | masterpoulet-dev-gke | masterpoulet_bucket, runners/dev |
 | PROD | masterpoulet-prod-gke | masterpoulet_prod_bucket, runners/prod |
 
-Les states et Helm confirment ces noms, différents du nom générique historique
-masterpoulet-gke-runners. Les tfvars préservent les noms déployés sans remplacer
-les releases. Le smoke test manuel cible ces labels ; les autres workflows
+Le state et Helm DEV confirment son nom ; le nom PROD est conservé depuis
+l'audit historique, sans release PROD actuellement déployée. Ces noms diffèrent
+du nom générique masterpoulet-gke-runners. Le smoke test manuel cible ces labels ; les autres workflows
 restent inchangés et utilisent ubuntu-latest. Les builds courants ne déclenchent
 donc pas nécessairement de runner ARC.
 
 | Composant | Placement | CPU request / limit | RAM request / limit |
 | --- | --- | --- | --- |
-| Controller | workload=system | 50m / 500m | 64Mi / 256Mi |
-| Listener | workload=system | 50m / 500m | 64Mi / 256Mi |
+| Controller | workload=system | 25m / 500m | 64Mi / 256Mi |
+| Listener | workload=system | 25m / 500m | 64Mi / 256Mi |
 | Runner | workload=worker ET pool github-runners | 500m / 1 | 512Mi / 1Gi |
 
 Seul le runner tolère workload=worker:NoSchedule. Les requests ARC deviennent
-50m/64Mi par processus sur e2-small ; les maxima historiques mesurés sont
-30,43Mi/8,26m pour le controller et 16,19Mi/3,15m pour le listener.
+25m/64Mi par processus sur e2-medium ; les maxima CPU récents sur 48h sont
+6,48m pour le controller et 2,35m pour le listener.
 Les limites restent 500m/256Mi et doivent être vérifiées sous deux vrais jobs.
 Le runner conserve son image
-ghcr.io/actions/actions-runner:2.338.2 et son stockage éphémère 1Gi/2Gi.
+ghcr.io/actions/actions-runner:2.338.2 et son stockage éphémère 2Gi/6Gi (correctif frontend conservé).
 Aucun sidecar Docker, mode dind, volume ou privilège n'est ajouté.
 Les jobs exigeant Docker ou plus de RAM nécessitent une adaptation séparée.
 
@@ -41,8 +50,10 @@ inutile. L'autoscaler réagit aux requests et contraintes de scheduling.
 Deux runners de 500m peuvent tenir sur **un seul** e2-standard-2 : deux jobs
 ne garantissent pas deux nœuds. Le deuxième nœud démarre si la capacité l'exige.
 
-Les plans DEV/PROD donnent chacun 1 adoption de données DNS, 2 mises à jour
-Helm en place, 0 suppression. DEV rétablit aussi atomic=true du controller.
+Le plan DEV donne 1 adoption de données DNS, 2 mises à jour
+Helm en place, 0 suppression ; arc-metrics reste inchangée. Le plan réel PROD
+est bloqué par l'absence de cluster ; ses tfvars sont couverts par les tests
+mockés. DEV rétablit aussi atomic=true du controller.
 La nouvelle ressource kubernetes_config_map_v1_data ne crée pas de ConfigMap :
 elle prend en charge uniquement sa clé linear et conserve les autres données.
 Le ConfigMap doit préexister. Son champ min/max=1 évite une deuxième réplique

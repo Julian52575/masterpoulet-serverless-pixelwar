@@ -61,13 +61,15 @@ resource "google_container_cluster" "gke" {
   }
 
   logging_config {
-    enable_components = ["SYSTEM_COMPONENTS"]
+    enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
 
   monitoring_config {
-    enable_components = ["SYSTEM_COMPONENTS"]
+    # Preserve the team's deployed dashboards and ARC metric collection.
+    # Keep the API's order to avoid a perpetual diff.
+    enable_components = ["SYSTEM_COMPONENTS", "POD", "DAEMONSET", "DEPLOYMENT", "STATEFULSET"]
     managed_prometheus {
-      enabled = false
+      enabled = true
     }
   }
 
@@ -97,5 +99,5 @@ resource "google_container_cluster" "gke" {
     }
   }
 
-  depends_on = [google_project_iam_member.nodes]
+  depends_on = [google_project_iam_member.nodes, google_project_service.container]
 }

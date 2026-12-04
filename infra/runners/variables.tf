@@ -66,25 +66,36 @@ variable "controller_chart_version" {
 }
 
 variable "controller_resources" {
-  description = "Kubernetes requests and limits for the single controller, excluding future runners."
+  description = "25m exceeds the measured 48h CPU peak (6.48m); retain memory and burst limits. Validate under two concurrent jobs."
   type = object({
     requests = object({ cpu = string, memory = string })
     limits   = object({ cpu = string, memory = string })
   })
   default = {
-    requests = { cpu = "50m", memory = "64Mi" }
+    requests = { cpu = "25m", memory = "64Mi" }
     limits   = { cpu = "500m", memory = "256Mi" }
   }
 }
 
 variable "listener_resources" {
-  description = "Listener requests retain more than 3x the measured memory peak; limits preserve burst capacity."
+  description = "25m exceeds the measured 48h CPU peak (2.35m); retain memory and burst limits."
   type = object({
     requests = object({ cpu = string, memory = string })
     limits   = object({ cpu = string, memory = string })
   })
   default = {
-    requests = { cpu = "50m", memory = "64Mi" }
+    requests = { cpu = "25m", memory = "64Mi" }
     limits   = { cpu = "500m", memory = "256Mi" }
+  }
+}
+
+variable "dns_autoscaler_linear_override" {
+  description = "Rollback only: exact previously captured linear JSON. Null keeps the single-system-node DNS policy."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.dns_autoscaler_linear_override == null || can(jsondecode(var.dns_autoscaler_linear_override).preventSinglePointFailure)
+    error_message = "Supply the captured linear JSON object, including preventSinglePointFailure, or leave null."
   }
 }

@@ -1,5 +1,10 @@
 # Infrastructure Masterpoulet — guide de l'équipe
 
+**Mise à jour du 4 décembre 2026 :** cible system **e2-medium** autorisée,
+observabilité conservée ; DEV reste sur l'ancien pool, PROD a été supprimé.
+Voir le [rapport daté](gke/VALIDATION-2026-12-04.md) et la
+[procédure native PowerShell](gke/MIGRATION.md) avant tout déploiement.
+
 Guide des trois développeurs du projet EPITECH **Masterpoulet Serverless Pixel
 War**. Commencer ici, puis consulter le [réseau foundation](foundation/README.md)
 ou le [cluster GKE](gke/README.md).
@@ -31,7 +36,7 @@ Actions, avec un pool système permanent et un pool workers à la demande.
 L'application Pixel War reste dans la stack serverless, indépendante de GKE.
 La [procédure de migration](gke/README.md) impose DEV avant PROD, une validation
 de capacité et un plan approuvé à chaque étape. Aucun apply n'a été exécuté
-lors de cette préparation du 20 novembre 2026.
+lors des préparations des 20 novembre et 4 décembre 2026.
 
 L'**Infrastructure as Code** décrit les ressources dans des fichiers versionnés.
 Terraform compare cette description au réel et prépare les changements. Une
@@ -99,7 +104,7 @@ n'a pas de `.tf` racine : un plan lancé là ne gère pas les deux stacks.
 | Stack | Propriété Terraform | Dépendance |
 | --- | --- | --- |
 | foundation | VPC, subnet et secondaires, Cloud Router, Cloud NAT | Projet, API et bucket existants. |
-| gke | Cluster, pool, compte de service et attribution IAM des nœuds | Lit le VPC/subnet existants avec des data sources. |
+| gke | Cluster, deux pools cibles, compte de service et attribution IAM des nœuds | Lit le VPC/subnet existants avec des data sources. |
 | bootstrap | APIs IAM, bucket de state, compte de déploiement et Workload Identity Federation GitHub | Application **manuelle** avec un compte propriétaire du projet ; hors CI. Voir [bootstrap/README.md](bootstrap/README.md). |
 | runners | Contrôleur/scale set ARC et clé du ConfigMap d'autoscaling DNS | Cluster GKE existant. |
 | serverless/functions | Cloud Functions du bot Discord et du web | Projet et APIs ; indépendant de foundation, GKE et runners. |
@@ -113,23 +118,22 @@ Les verrous sont distincts : ne pas modifier les deux stacks simultanément.
 
 ## État observé et environnements
 
-**Audit en lecture seule du 20 novembre 2026**, depuis origin/main 69153ff.
+**Audit en lecture seule du 4 décembre 2026**, main intégré : 93dc08b.
 
 | Élément | DEV | PROD |
 | --- | --- | --- |
 | Projet | masterpoulet-dev | masterpoulet-prod |
 | Région / zone | europe-west1 / europe-west1-b | europe-west3 / europe-west3-b |
-| VPC et secondaires | Présents ; foundation sans changement | Présents ; Router/NAT absents, plan foundation : 2 créations |
-| Cluster GKE | masterpoulet-dev-gke, RUNNING | masterpoulet-prod-gke, RUNNING |
-| Pool déployé | github-runners, 1 e2-standard-2, autoscaling 1–2 | Identique |
-| ARC déployé | arc + masterpoulet-dev-gke, charts 0.15.0 | arc + masterpoulet-prod-gke, charts 0.15.0 |
-| Application Kubernetes | Aucun pod applicatif observé | Aucun pod applicatif observé |
-| Proposition | system : 1 e2-small ; workers : total 0–2 | Identique, tests bloqués tant que sortie Internet non validée |
+| Réseau ciblé | VPC/subnet/Router/NAT présents ; plan foundation sans changement | VPC/subnet/Router/NAT absents ; state vide, plan foundation : 5 créations |
+| Cluster GKE | masterpoulet-dev-gke RUNNING, ancien pool github-runners 1–2 | Aucun cluster ; state GKE vide |
+| ARC | arc, arc-metrics, masterpoulet-dev-gke ; 21 pods système/ARC au total | Absent avec le cluster ; state runners vide |
+| Cible approuvée | system : 1 e2-medium ; workers : total 0–2 | Identique, remise en service à coordonner avant tout plan GKE/runners valide |
 
-Les inventaires Cloud Run/Functions PROD sont vides ; la disponibilité publique
-de Pixel War n'a pas pu être attestée sans URL de référence. Aucun composant
-applicatif, réseau ou IAM n'est modifié pour réduire les coûts GKE.
-Voir le [dimensionnement et les plans](gke/README.md#plans-et-drift).
+Le [rapport actuel](gke/VALIDATION-2026-12-04.md) distingue les plans réellement
+exécutés des validations bloquées en PROD. Le cluster et le VPC PROD ont été
+supprimés le 4 décembre avant cette session, comme le confirment les logs d'audit.
+Les constats du 20 novembre et le modèle tarifaire e2-small plus bas sont
+historiques ; aucun apply ni destroy n'a été exécuté pendant cette finalisation.
 
 ### Backends et states
 
@@ -156,9 +160,10 @@ Une **ressource** est un objet créé, modifié ou supprimé par la stack, comme
 `data.google_compute_subnetwork.subnet` permet à GKE de réutiliser le réseau.
 
 Le **provider** traduit le code en appels API. Les stacks utilisent
-`hashicorp/google`, contrainte `~> 7.0`, verrouillé en `7.46.1` par leurs
-`.terraform.lock.hcl`. Ces locks et leurs empreintes doivent être versionnés.
-Terraform CLI doit respecter `>= 1.6.0, < 2.0.0`.
+`hashicorp/google`, contrainte `~> 7.0`, verrouillé en `7.46.1` pour GKE et
+`7.46.2` pour foundation/bootstrap par leurs `.terraform.lock.hcl`.
+Ces locks et leurs empreintes doivent être versionnés.
+Terraform CLI doit respecter `>= 1.6.0, < 2.0.0` ; les tests mockés exigent au moins 1.7.
 
 Les **variables** décrivent les paramètres dans `variables.tf`. `dev.tfvars`
 et `prod.tfvars` apportent les valeurs ; ils nécessitent
@@ -277,8 +282,8 @@ du projet gcloud actif n'est nécessaire.
 | Facturation | Permissions distinctes pour consulter coûts, budgets et crédits. |
 
 **Ne pas donner Owner à tous.** L'accès au bucket n'autorise pas à créer un
-cluster, et l'accès Kubernetes ne donne pas accès au state. Les stacks n'activent
-pas d'API, ne lient pas la facturation et ne créent pas les buckets. Un opérateur
+cluster, et l'accès Kubernetes ne donne pas accès au state. Foundation et GKE gèrent leurs API Compute/GKE ; bootstrap gère les API IAM
+et le bucket. Ces stacks ne lient pas la facturation. Un opérateur
 autorisé doit vérifier ces prérequis, les quotas et les agents de service GKE.
 Ne pas contourner une erreur de permission en ajoutant des rôles généraux.
 
@@ -441,7 +446,7 @@ account des nœuds n'est pas un compte Kubernetes ni une identité générale de
 | Fédération | Situation du dépôt |
 | --- | --- |
 | Workload Identity Federation pour GKE | Configurée sur cluster et Metadata Server du pool ; liaisons/droits des futurs workloads à définir. |
-| OIDC GitHub→GCP pour Terraform | Aucun pool/provider de fédération ou workflow de déploiement Terraform GCP défini ici ; étape future, sans clés longues durées. |
+| OIDC GitHub→GCP pour Terraform | Configuré par bootstrap, présent en DEV/PROD ; les workflows Terraform l'utilisent sans clés longues durées. |
 | OIDC de signature d'images | release-to-ghcr utilise id-token: write et cosign keyless ; ce n'est pas une connexion Terraform à GCP. |
 
 Suivre [CONTRIBUTOR.md](../CONTRIBUTOR.md) : branche feat/..., PR vers main,
@@ -467,6 +472,14 @@ terraform test -var-file=dev.tfvars puis prod.tfvars. Les tests applicatifs
 restent indépendants de la migration.
 
 ## Coûts et économies
+
+**Modèle historique e2-small du 20 novembre**, conservé pour comparaison.
+Depuis la décision du 4 décembre, le système utilise e2-medium : les montants
+« après » ci-dessous sous-estiment cette nouvelle cible. Avec les seuls tarifs
+historiques du modèle, ajouter environ 13,45 USD/mois DEV et 15,76 PROD ; refaire
+un devis Billing actuel et inclure Managed Prometheus/logs. PROD est maintenant
+sans cluster ni VPC : les sous-totaux « actuellement observés » de cet ancien
+modèle ne décrivent plus son état. Aucun coût actuel n'est certifié par cet audit.
 
 **Le repos reste payant.** Modèle indicatif USD hors taxes/remises/crédits,
 730 h/mois, une IP NAT par projet, 30 GiB pd-standard par nœud, aucune VM Spot.
@@ -515,7 +528,7 @@ du type de VM et du retour effectif des workers à zéro. La faisabilité exige
 la désactivation des deux drivers CSI et du cache DNS facultatifs, un seul
 backend DNS sur le seul nœud système, puis la validation de capacité décrite
 dans le [rapport GKE](gke/README.md#audit-individuel-et-budget-e2-small).
-Aucune e2-medium n'est choisie automatiquement en cas d'échec.
+Le passage à e2-medium a été explicitement autorisé le 4 décembre.
 
 Formules après, avant autres consommations :
 DEV = 92,32507 + 0,07675930 × H ;

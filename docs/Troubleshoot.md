@@ -24,6 +24,28 @@ after approval and verify GitHub/GHCR egress before testing private PROD runners
 
 **Prevention:** the deploy workflow now fails an apply whose plan deletes or replaces resources, unless the run's `allow_destroy` input is ticked. Before ticking it, check the "Resources to delete or replace" list in the job summary.
 
+**Related occurrence, 2026-12-04:** the node-pool branch's first plan would
+delete `helm_release.arc_metrics`, disable deployed observability and revert
+the frontend runner disk fix. Same underlying risk: the shared state was newer
+than main and the optimization branch. The team's `ci/gke-deploy` branch had
+already deployed those resources. Preserve the existing metrics address/chart,
+ARC endpoints, monitoring/logging and runner storage 2Gi/6Gi, then replan.
+The corrected DEV plans have no deletions. The three new observability pods
+also invalidate the old e2-small budget: the user approved e2-medium; measured
+ARC CPU peaks support 25m requests with existing limits retained. Validate real
+capacity before reducing workers to zero; see the
+[dated audit](../infra/gke/VALIDATION-2026-12-04.md) and
+[migration](../infra/gke/MIGRATION.md).
+
+**Distinct PROD state on 2026-12-04:** successful inventories and audit logs show
+that the cluster and VPC were deleted earlier that day. Foundation/GKE/runners
+states are empty, foundation proposes five creations, and complete GKE/runners
+plans fail because dependencies are absent. This is no longer the November
+Router/NAT-only incident or a stale kubeconfig. Stop the migration and coordinate
+a separate reconstruction decision. Do not invent data sources, restore an old
+state, reapply bootstrap/WIF or use a November plan. No apply or destroy was run
+for this diagnosis.
+
 ## ARC scale set label rejected by actionlint
 
 The 2026-11-20 audit found deployed scale sets named masterpoulet-dev-gke and

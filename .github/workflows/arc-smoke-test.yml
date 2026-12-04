@@ -12,9 +12,6 @@ on:
         description: "Submit two concurrent jobs to the selected scale set"
         type: boolean
         default: false
-  push:
-    branches: [feat/terraform-c04-gke]
-    paths: [.github/workflows/arc-smoke-test.yml]
 
 permissions: {}
 
@@ -25,6 +22,7 @@ concurrency:
 jobs:
   smoke-test:
     strategy:
+      fail-fast: false
       matrix:
         slot: ${{ fromJSON(inputs.parallel && '[1,2]' || '[1]') }}
     runs-on: ${{ inputs.runner || 'masterpoulet-dev-gke' }}
@@ -36,5 +34,8 @@ jobs:
           set -euo pipefail
           test "$(uname -s)" = Linux
           printf 'Runner hostname: %s\n' "$(hostname)"
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 10 --max-time 60 https://github.com/ -o /dev/null
+          status=$(curl --silent --show-error --retry 3 --connect-timeout 10 --max-time 60 -o /dev/null -w '%{http_code}' https://ghcr.io/v2/)
+          test "$status" = 401
           printf 'ARC GKE smoke test succeeded on Linux\n'
           sleep 30

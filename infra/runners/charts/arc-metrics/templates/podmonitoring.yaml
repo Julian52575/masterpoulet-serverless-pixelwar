@@ -1,0 +1,28 @@
+# Listener: gha_assigned_jobs, gha_running_jobs, gha_*_runners, job durations.
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: arc-listeners
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: runner-scale-set-listener
+  endpoints:
+    - port: {{ .Values.port }}
+      path: /metrics
+      interval: {{ .Values.interval }}
+---
+# Controller: gha_controller_*_ephemeral_runners, gha_controller_running_listeners.
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: arc-controller
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gha-rs-controller
+      app.kubernetes.io/component: controller-manager
+  endpoints:
+    - port: {{ .Values.port }}
+      path: /metrics
+      interval: {{ .Values.interval }}

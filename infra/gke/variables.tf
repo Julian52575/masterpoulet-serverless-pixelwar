@@ -108,9 +108,9 @@ variable "system_node_pool_name" {
 }
 
 variable "system_machine_type" {
-  description = "System capacity uses e2-small after removing unused CSI addons and sizing ARC from measured usage; validate on the real node before migration."
+  description = "Approved e2-medium preserves deployed observability; e2-small cannot cover the audited DNS rollout. Validate real allocatable CPU and RAM before migration."
   type        = string
-  default     = "e2-small"
+  default     = "e2-medium"
 }
 
 variable "system_node_count" {

@@ -22,7 +22,10 @@ run "capacity_and_isolation" {
   assert {
     condition = (
       google_container_node_pool.system.node_count == 1 &&
-      google_container_node_pool.system.node_config[0].machine_type == "e2-small" &&
+      google_container_node_pool.system.node_config[0].machine_type == "e2-medium" &&
+      google_container_node_pool.system.node_config[0].disk_size_gb == 30 &&
+      google_container_node_pool.system.name == "system" &&
+      google_container_node_pool.system.location == var.zone &&
       length(google_container_node_pool.system.autoscaling) == 0 &&
       google_container_node_pool.system.node_config[0].labels.workload == "system"
     )
@@ -34,6 +37,9 @@ run "capacity_and_isolation" {
       google_container_node_pool.runners.autoscaling[0].total_min_node_count == 0 &&
       google_container_node_pool.runners.autoscaling[0].total_max_node_count == 2 &&
       google_container_node_pool.runners.initial_node_count == 0 &&
+      google_container_node_pool.runners.name == "github-runners" &&
+      google_container_node_pool.runners.node_config[0].machine_type == "e2-standard-2" &&
+      google_container_node_pool.runners.node_config[0].disk_size_gb == 30 &&
       google_container_node_pool.runners.node_config[0].labels.workload == "worker" &&
       one(google_container_node_pool.runners.node_config[0].taint).effect == "NO_SCHEDULE"
     )
@@ -52,6 +58,9 @@ run "capacity_and_isolation" {
       !google_container_cluster.gke.addons_config[0].dns_cache_config[0].enabled &&
       contains(google_container_cluster.gke.logging_config[0].enable_components, "SYSTEM_COMPONENTS") &&
       contains(google_container_cluster.gke.monitoring_config[0].enable_components, "SYSTEM_COMPONENTS") &&
+      contains(google_container_cluster.gke.logging_config[0].enable_components, "WORKLOADS") &&
+      contains(google_container_cluster.gke.monitoring_config[0].enable_components, "POD") &&
+      google_container_cluster.gke.monitoring_config[0].managed_prometheus[0].enabled &&
       google_container_cluster.gke.datapath_provider == "ADVANCED_DATAPATH"
     )
     error_message = "Omit optional storage and DNS cache only; preserve core networking and system observability."

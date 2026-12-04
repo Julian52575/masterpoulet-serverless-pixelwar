@@ -1,0 +1,5 @@
+apiVersion: v2
+name: arc-metrics
+description: Managed Prometheus PodMonitorings for the ARC controller and its scale set listeners
+type: application
+version: 0.1.0

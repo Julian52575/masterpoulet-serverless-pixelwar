@@ -2,50 +2,57 @@
 
 [Guide et coûts](../README.md) · [Recette ARC](../runners/README.md)
 
-## Architecture et audit du 20 novembre 2026
+## Architecture finalisée le 4 décembre 2026
 
-Les clusters Standard zonaux existants sont conservés. Ce root gère deux
-pools, le cluster, le compte des nœuds, son IAM et l'API GKE déjà dans les
-states. Réseau, NAT, buckets, WIF et application restent dans leurs stacks.
+**[Rapport actuel, plans et budget](VALIDATION-2026-12-04.md) ·
+[Commandes PowerShell, points d'arrêt et rollback](MIGRATION.md)**
+
+L'utilisateur a autorisé e2-medium après constat que e2-small ne permet plus
+de conserver l'observabilité déployée par l'équipe. Le budget actuel est
+811m/1 427,13Mi au repos et 921m/1 542,13Mi pendant le rollout DNS. Le CPU reste
+à contrôler sur le vrai nœud ; les rollouts doivent être séquentiels.
 
 | Paramètre | DEV | PROD |
 | --- | --- | --- |
-| Projet / cluster | masterpoulet-dev / masterpoulet-dev-gke | masterpoulet-prod / masterpoulet-prod-gke |
-| Région / zone unique | europe-west1 / europe-west1-b | europe-west3 / europe-west3-b |
-| Bucket / préfixe, workspace default | masterpoulet_bucket / gke/dev | masterpoulet_prod_bucket / gke/prod |
-| deletion_protection conservée | false | true |
-| system | 1 e2-small fixe, sans autoscaling | identique |
-| github-runners | e2-standard-2, total 0–2 | identique |
-| Disques | 30 GiB pd-standard par nœud | identique |
+| Projet / cluster cible | masterpoulet-dev / masterpoulet-dev-gke | masterpoulet-prod / masterpoulet-prod-gke |
+| Région / zone | europe-west1 / europe-west1-b | europe-west3 / europe-west3-b |
+| Backend, workspace default | masterpoulet_bucket / gke/dev | masterpoulet_prod_bucket / gke/prod |
+| system cible | 1 e2-medium fixe, sans autoscaling | identique |
+| github-runners cible | e2-standard-2, total min=0/max=2 | identique |
+| Disques | 30 Go pd-standard sur chaque nœud | identique |
+| deletion_protection | false | true |
+| Réel au 4 décembre | ancien pool github-runners seul, 1–2 ; 21 pods | cluster et VPC supprimés ; states vides |
 
-Les workers conservent le nom github-runners et l'adresse Terraform
-google_container_node_pool.runners. Aucun troisième pool, déplacement de
-state ou remplacement de cluster. Labels : workload=system et workload=worker.
-Seuls les workers portent workload=worker:NoSchedule ; seuls les runners ARC
-le tolèrent. Controller/listener sélectionnent le système. Les agents GKE
-DaemonSet nécessaires restent sur chaque nœud et sont inclus dans le budget.
+Le nom github-runners et l'adresse google_container_node_pool.runners sont
+conservés. System porte workload=system ; workers workload=worker et
+workload=worker:NoSchedule. Controller/listener sélectionnent system ; les
+runners sélectionnent worker ET le pool github-runners et tolèrent son taint.
+Les DaemonSets réseau/métriques indispensables restent présents sur chaque nœud.
+Workers : initial_node_count=0, sans node_count, bornes totales 0–2 ; seul
+initial_node_count est ignoré pour laisser l'autoscaler agir. System :
+node_count=1, aucun bloc autoscaling. Aucun troisième pool n'est ajouté.
 
-Les workers utilisent total_min_node_count=0, total_max_node_count=2 et
-initial_node_count=0, sans node_count. Le lifecycle ignore uniquement la taille
-initiale pour laisser l'autoscaler agir. Les bornes sont totales ; les pools
-sélectionnent actuellement une seule zone. Le système utilise node_count=1,
-sans bloc autoscaling. Types, disques, capacité, labels et taints sont
-configurables ; maintenir leur correspondance avec le root runners.
+Nœuds privés, GKE_METADATA, Workload Identity, SA et IAM, Secure Boot,
+COS_CONTAINERD, Dataplane V2, endpoint DNS authentifié et IP endpoints désactivés
+sont conservés. Les upgrades max_surge=0/max_unavailable=1 interrompent brièvement
+ARC sur le seul system. Les logs WORKLOADS, Managed Prometheus, kube-state-metrics
+et les PodMonitoring ARC déployés depuis la branche de l'équipe sont préservés.
+Les CSI restent désactivés dans la cible après confirmation de l'absence de
+PV/PVC/VolumeAttachment/NFS en DEV. NodeLocal DNS est retiré ; kube-dns reste actif.
 
-Nœuds privés, Workload Identity/GKE_METADATA, identités, scopes, Secure Boot,
-COS_CONTAINERD, Dataplane V2, canal REGULAR et auto-repair/upgrade sont conservés.
-Les upgrades gardent max_surge=0, max_unavailable=1 : le seul nœud système
-constitue un point de défaillance et les upgrades interrompent ARC brièvement.
-Les endpoints IP restent désactivés ; l'accès DNS reste authentifié par IAM.
-
-Les deux clusters sont RUNNING en 1.36.4-gke.2377000 avec un seul pool, un
-e2-standard-2 permanent, 30 GiB et autoscaling 1–2. Les 18 pods observés sont
-Kubernetes et ARC ; aucun pod Pixel War. L'application du dépôt est serverless
-et n'est pas déplacée. L'inventaire Cloud Run/Functions PROD ne retourne aucun
-service : sa disponibilité publique ne peut pas être attestée ici, sans
-endpoint applicatif de référence. Aucun changement applicatif n'est effectué.
+La migration DEV ne recrée pas le cluster. **PROD est bloqué** : ses dépendances
+ont été supprimées le 4 décembre avant cette session. Refaire des plans après
+décision de remise en service ; ne pas appliquer un ancien plan ni restaurer
+un ancien state. Aucun apply ou destroy n'a été exécuté pour cette finalisation.
 
 ## Audit individuel et budget e2-small
+
+**Historique du 20 novembre** : les mesures, limites et décisions ci-dessous
+décrivent les 18 pods d'alors. Les trois nouveaux pods d'observabilité rendent
+cette ancienne conclusion e2-small obsolète. La cible actuelle est e2-medium,
+avec ARC 25m/64Mi par processus ; consulter le rapport du 4 décembre ci-dessus.
+Les budgets, plans et conditions e2-small qui suivent sont conservés comme
+trace d'audit, et ne constituent plus une instruction de déploiement.
 
 L'audit du 20 novembre combine les manifests des deux clusters, metrics-server,
 des maxima par conteneur sur une requête historique de sept jours et les pointes
@@ -224,6 +231,8 @@ Sources : [réservations GKE](https://docs.cloud.google.com/kubernetes-engine/do
 
 ## Plans et drift
 
+**Historique du 20 novembre ; les plans actuels sont dans le [rapport du 4 décembre](VALIDATION-2026-12-04.md#plans-distants-finaux-et-limites).**
+
 Plans distants analysés sans apply le 20 novembre :
 
 | Root | DEV | PROD |
@@ -250,134 +259,17 @@ Private Google Access ne remplace pas une sortie Internet vers GitHub.
 
 ## Migration progressive — DEV puis PROD
 
-**Chaque apply ci-dessous exige l'approbation explicite du plan correspondant.
-Aucun apply n'a été exécuté.** Attendre la fin des jobs. Ne pas appliquer
-directement le plan complet : l'ordre est addons sur le pool existant → DNS →
-création system → déplacement ARC → workers à zéro.
-
-Depuis la racine du dépôt, initialiser le contexte et le backend DEV :
-
-~~~powershell
-$tfEnv = 'dev'
-$gcpProject = 'masterpoulet-dev'
-$gkeZone = 'europe-west1-b'
-$gkeCluster = 'masterpoulet-dev-gke'
-$kubeContext = 'gke_{0}_{1}_{2}' -f $gcpProject,$gkeZone,$gkeCluster
-gcloud.cmd container clusters get-credentials $gkeCluster "--zone=$gkeZone" "--project=$gcpProject" --dns-endpoint
-$env:TF_DATA_DIR = "$PWD/tmp/gke-$tfEnv"
-$env:GOOGLE_OAUTH_ACCESS_TOKEN = gcloud.cmd auth print-access-token
-terraform '-chdir=infra/gke' init -input=false -lockfile=readonly "-backend-config=backends/$tfEnv.hcl"
-terraform '-chdir=infra/gke' workspace show
-terraform '-chdir=infra/gke' state list
-terraform '-chdir=infra/gke' validate
-terraform '-chdir=infra/gke' plan -input=false -lock-timeout=60s "-var-file=$tfEnv.tfvars" '-target=google_container_cluster.gke' "-out=$tfEnv-addons.tfplan"
-terraform '-chdir=infra/gke' show "$tfEnv-addons.tfplan"
-# Après approbation : seulement les trois addons, sur l'ancien pool conservé.
-terraform '-chdir=infra/gke' apply "$tfEnv-addons.tfplan"
-kubectl "--context=$kubeContext" get nodes -L workload
-kubectl "--context=$kubeContext" get pods -A -o wide
-~~~
-
-Attendre la fin de rotation des nœuds et la disparition des pods Filestore,
-PD CSI et NodeLocal DNS ; vérifier la résolution DNS et ARC sur l'ancien pool.
-Les fenêtres de maintenance GKE peuvent retarder la rotation. Ne pas confondre
-addon désactivé dans l'API et configuration déjà effective sur tous les nœuds.
-
-Gérer ensuite la clé DNS dans le root runners, avant toute création system :
-
-~~~powershell
-$env:TF_DATA_DIR = "$PWD/tmp/runners-$tfEnv"
-terraform '-chdir=infra/runners' init -input=false -lockfile=readonly "-backend-config=backends/$tfEnv.hcl"
-terraform '-chdir=infra/runners' plan -input=false -lock-timeout=60s "-var-file=$tfEnv.tfvars" '-target=kubernetes_config_map_v1_data.dns_autoscaler' "-out=$tfEnv-dns.tfplan"
-terraform '-chdir=infra/runners' show "$tfEnv-dns.tfplan"
-# Après approbation : adoption de linear dans le ConfigMap existant.
-terraform '-chdir=infra/runners' apply "$tfEnv-dns.tfplan"
-kubectl "--context=$kubeContext" -n kube-system get configmap kube-dns-autoscaler -o yaml
-kubectl "--context=$kubeContext" -n kube-system get deployment kube-dns
-~~~
-
-Vérifier min/max=1 et une réplique DNS Ready. Les ciblages sont des exceptions
-de migration, pas le fonctionnement courant. Créer system sans changer workers :
-
-~~~powershell
-$env:TF_DATA_DIR = "$PWD/tmp/gke-$tfEnv"
-terraform '-chdir=infra/gke' plan -input=false -lock-timeout=60s "-var-file=$tfEnv.tfvars" '-target=google_container_node_pool.system' "-out=$tfEnv-system.tfplan"
-terraform '-chdir=infra/gke' show "$tfEnv-system.tfplan"
-# Après approbation : uniquement création system.
-terraform '-chdir=infra/gke' apply "$tfEnv-system.tfplan"
-kubectl "--context=$kubeContext" describe nodes -l workload=system
-kubectl "--context=$kubeContext" get pods -A -o wide
-~~~
-
-Vérifier Ready, Allocatable réel, budget et marge de rollout. Si insuffisants,
-arrêter ici et garder l'ancien pool permanent. Ne pas envoyer de job pendant
-la bascule : les nouveaux runners attendent le label worker de l'étape finale.
-
-~~~powershell
-$env:TF_DATA_DIR = "$PWD/tmp/runners-$tfEnv"
-terraform '-chdir=infra/runners' plan -input=false -lock-timeout=60s "-var-file=$tfEnv.tfvars" "-out=$tfEnv-arc.tfplan"
-terraform '-chdir=infra/runners' show "$tfEnv-arc.tfplan"
-# Après approbation :
-terraform '-chdir=infra/runners' apply "$tfEnv-arc.tfplan"
-kubectl "--context=$kubeContext" -n arc-systems rollout status deployment/arc-gha-rs-controller --timeout=300s
-kubectl "--context=$kubeContext" -n arc-systems get pods -o wide
-$env:TF_DATA_DIR = "$PWD/tmp/gke-$tfEnv"
-$env:GOOGLE_OAUTH_ACCESS_TOKEN = gcloud.cmd auth print-access-token
-terraform '-chdir=infra/gke' plan -input=false -lock-timeout=60s "-var-file=$tfEnv.tfvars" "-out=$tfEnv-workers.tfplan"
-terraform '-chdir=infra/gke' show "$tfEnv-workers.tfplan"
-# Après approbation et validation controller/listener sur system :
-terraform '-chdir=infra/gke' apply "$tfEnv-workers.tfplan"
-kubectl "--context=$kubeContext" get nodes -L workload
-kubectl "--context=$kubeContext" get pods -A -o wide
-kubectl "--context=$kubeContext" get events -A --sort-by=.lastTimestamp
-~~~
-
-NoSchedule n'évince pas les pods existants. Vérifier que l'autoscaler peut
-déplacer tous les pods permanents vers system. Les pods kube-system peuvent
-retarder le retrait d'au moins une heure. Ne pas supprimer un pool actif.
-Replanifier GKE/runners sans -target après migration ; aucun drift attendu.
-
-Après réussite de la [recette ARC](../runners/README.md#recette-après-déploiement),
-reprendre toute la procédure avec les quatre valeurs PROD :
-
-~~~powershell
-$tfEnv = 'prod'
-$gcpProject = 'masterpoulet-prod'
-$gkeZone = 'europe-west3-b'
-$gkeCluster = 'masterpoulet-prod-gke'
-~~~
-
-Avant PROD, faire approuver séparément son plan foundation si sa sortie
-Internet reste absente. Bootstrap, WIF, IAM et secrets ne sont pas à appliquer.
+Suivre la [procédure PowerShell actualisée](MIGRATION.md), qui centralise les
+commandes et les contrôles après chaque apply : addons → DNS → system → capacité
+→ ARC → workers 0–2 → smoke tests → retour à zéro → plans sans ciblage.
+PROD reste en lecture seule tant que son réseau/cluster sont absents.
 
 ## Rollback sans recréer le cluster
 
-Arrêter l'envoi de jobs et conserver system pendant le rollback.
-Avec le code de cette branche et le TF_DATA_DIR GKE de la cible :
-
-~~~powershell
-terraform '-chdir=infra/gke' plan "-var-file=$tfEnv.tfvars" '-var=node_autoscaling={min=1,max=2}' '-var=worker_node_taints=[]' '-var=worker_node_labels={workload="github-runners"}' "-out=$tfEnv-rollback-workers.tfplan"
-~~~
-
-Après revue, approbation et application du plan enregistré, vérifier
-github-runners Ready avant de déplacer ARC. Sélectionner le TF_DATA_DIR runners
-de la même cible et préparer :
-
-~~~powershell
-terraform '-chdir=infra/runners' plan "-var-file=$tfEnv.tfvars" '-var=system_node_selector={"cloud.google.com/gke-nodepool"="github-runners"}' '-var=worker_node_selector={}' "-out=$tfEnv-rollback-arc.tfplan"
-~~~
-
-Après approbation/application, vérifier controller/listener et un job. Reporter
-les surcharges dans une branche de rollback pour les rendre reproductibles.
-Conserver les optimisations DNS/CSI pendant ce rollback des pools. Pour les
-annuler aussi, restaurer d'abord les valeurs linear historiques via un plan
-Terraform revu, puis réactiver les addons dans un plan GKE séparé et attendre
-la rotation des nœuds. Le service kube-dns reste actif dans les deux cas.
-Ne pas détruire la ressource de données DNS (prevent_destroy). Retirer system
-du code seulement après validation de son remplacement et revue du plan de
-suppression du pool vide. Ne pas appliquer directement l'ancien
-commit, qui pourrait supprimer system trop tôt. Ne jamais restaurer un vieux
-state ni recréer le cluster.
+La [procédure de rollback](MIGRATION.md#rollback-sans-recréer-le-cluster) restaure
+d'abord les workers à min=1, puis ARC, en conservant system et l'observabilité.
+La variable dns_autoscaler_linear_override permet de restaurer exactement
+la clé linear capturée avant migration sans détruire le ConfigMap.
 
 ## Diagnostic Kubernetes
 
@@ -405,3 +297,5 @@ Le lint Helm émet l'avertissement de fusion attendu pour githubConfigSecret,
 une référence string au Secret existant plutôt que la table de valeurs par défaut.
 Les tests applicatifs et les scénarios réels de charge/scale-to-zero n'ont pas
 été exécutés. Aucun apply, destroy ou job GitHub n'a été déclenché.
+
+Validation actuelle : voir le [rapport du 4 décembre](VALIDATION-2026-12-04.md#vérifications), qui remplace les résultats historiques ci-dessus.

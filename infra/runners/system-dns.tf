@@ -16,7 +16,7 @@ resource "kubernetes_config_map_v1_data" "dns_autoscaler" {
   field_manager = "terraform-node-pools"
   force         = true
   data = {
-    linear = jsonencode(merge(
+    linear = var.dns_autoscaler_linear_override != null ? var.dns_autoscaler_linear_override : jsonencode(merge(
       jsondecode(data.kubernetes_config_map_v1.dns_autoscaler.data["linear"]),
       {
         min                       = 1

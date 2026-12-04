@@ -53,8 +53,9 @@ resource "helm_release" "arc_runner_scale_set" {
           image   = "ghcr.io/actions/actions-runner:2.338.2"
           command = ["/home/runner/run.sh"]
           resources = {
-            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "1Gi" }
-            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "2Gi" }
+            # Preserve the team's fix for frontend build disk evictions.
+            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "2Gi" }
+            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "6Gi" }
           }
           securityContext = {
             allowPrivilegeEscalation = false

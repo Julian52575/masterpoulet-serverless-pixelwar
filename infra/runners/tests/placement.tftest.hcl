@@ -9,6 +9,19 @@ mock_provider "kubernetes" {
   }
 }
 
+run "restore_recorded_dns_policy" {
+  command = plan
+
+  variables {
+    dns_autoscaler_linear_override = "{\"coresPerReplica\":256,\"nodesPerReplica\":16,\"includeUnschedulableNodes\":true,\"preventSinglePointFailure\":true}"
+  }
+
+  assert {
+    condition     = kubernetes_config_map_v1_data.dns_autoscaler.data["linear"] == var.dns_autoscaler_linear_override
+    error_message = "Rollback must restore the captured DNS policy exactly without destroying the ConfigMap data resource."
+  }
+}
+
 run "zero_worker_control_path" {
   command = plan
 
@@ -44,11 +57,25 @@ run "zero_worker_control_path" {
   assert {
     condition = (
       yamldecode(helm_release.arc_controller.values[0]).resources.requests.memory == "64Mi" &&
+      yamldecode(helm_release.arc_controller.values[0]).resources.requests.cpu == "25m" &&
       yamldecode(helm_release.arc_controller.values[0]).resources.limits.memory == "256Mi" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.memory == "64Mi" &&
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.requests.cpu == "25m" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).listenerTemplate.spec.containers[0].resources.limits.memory == "256Mi"
     )
     error_message = "ARC requests must fit the audited budget while retaining the existing burst limits."
+  }
+
+  assert {
+    condition = (
+      yamldecode(helm_release.arc_controller.values[0]).metrics.controllerManagerAddr == ":8080" &&
+      yamldecode(helm_release.arc_controller.values[0]).metrics.listenerAddr == ":8080" &&
+      helm_release.arc_metrics.name == "arc-metrics" &&
+      helm_release.arc_metrics.namespace == "arc-systems" &&
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.containers[0].resources.requests["ephemeral-storage"] == "2Gi" &&
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.containers[0].resources.limits["ephemeral-storage"] == "6Gi"
+    )
+    error_message = "Preserve deployed ARC metrics and the frontend build's disk-eviction fix."
   }
 
   assert {

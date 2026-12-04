@@ -1,8 +1,7 @@
 // `resetAt` is on the performance.now() clock: monotonic, sub-millisecond, and immune to wall-clock changes.
 export type Quota = { limit: number; remaining: number; resetAt: number }
 
-// TODO: Read the user's quota at page load (needs a read route in web-proxy): until the first draw,
-// this backend default is shown.
+// Shown until `GET /api/quota` or a draw reply tells the user's own limit.
 export const DEFAULT_LIMIT = 20
 
 export const clock = () => performance.now()
@@ -21,6 +20,14 @@ export function quotaFromReply(
   if (status === 429) return { limit: body.limit, remaining: 0, resetAt: at + resetIn }
   if (status === 202 && isCount(body.remaining)) return { limit: body.limit, remaining: body.remaining, resetAt: at + resetIn }
   return null
+}
+
+// Reads a `GET /api/quota` reply. Nothing used yet means no window to count down: the backend's
+// windows are whole minutes, but the stats only show one once the user has drawn in it.
+export function quotaFromRead(body: { limit?: unknown; remaining?: unknown; reset_in_ms?: unknown } | null, at: number): Quota | null {
+  if (!body || !isCount(body.limit) || !isCount(body.remaining) || !isCount(body.reset_in_ms)) return null
+  const resetAt = body.remaining >= body.limit ? at : at + body.reset_in_ms
+  return { limit: body.limit, remaining: body.remaining, resetAt }
 }
 
 // A new minute window starts with the full limit.

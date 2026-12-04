@@ -2,7 +2,7 @@ const { SIZE, isCoordinate } = require("./grid");
 const { normalizeColor } = require("./palette");
 
 // One pixel per request: brushes are the website sending several.
-const ROUTES = { "/pixels": "pixel" };
+const ROUTES = { "/pixels": "pixel", "/quota": "quota" };
 
 class InvalidDrawError extends Error {}
 

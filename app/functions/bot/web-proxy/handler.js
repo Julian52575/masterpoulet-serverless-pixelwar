@@ -11,7 +11,7 @@ const DISCORD_RETRY_SECONDS = 5;
 // Bearer-token API (no cookies), so any origin is acceptable.
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
   "access-control-max-age": "3600",
   "access-control-expose-headers": "x-request-id, x-correlation-id"
@@ -36,24 +36,43 @@ function parseBody(rawBody) {
 
 const STATUS_REASONS = { 400: "invalid_request", 401: "unauthorized", 423: "paused", 429: "rate_limited", 503: "discord_error" };
 
+const METHODS = { pixel: "POST", quota: "GET" };
+
 function createHandler({ authenticate, quota, publish, recordTrace = async () => {}, now = () => new Date(), newRequestId = randomUUID }) {
-  async function decide({ headers, rawBody }, route, correlationId, requestId, trace) {
-    let user;
+  // Either { user } or the { refusal } to send back.
+  async function identify(headers, correlationId) {
     try {
-      user = await authenticate(headers["x-forwarded-authorization"] ?? headers.authorization);
+      return { user: await authenticate(headers["x-forwarded-authorization"] ?? headers.authorization) };
     } catch (error) {
       if (error instanceof UnauthorizedError) {
-        log.warn("web draw unauthorized", { correlation_id: correlationId, reason: error.message });
-        return answer(401, { error: "invalid or missing Discord token" }, correlationId, { "www-authenticate": "Bearer" });
+        log.warn("web request unauthorized", { correlation_id: correlationId, reason: error.message });
+        return { refusal: answer(401, { error: "invalid or missing Discord token" }, correlationId, { "www-authenticate": "Bearer" }) };
       }
       if (error instanceof DiscordUnavailableError) {
         log.error("discord user check failed", { correlation_id: correlationId, error: error.message });
-        return answer(503, { error: "cannot check the Discord token, try again" }, correlationId, {
-          "retry-after": String(DISCORD_RETRY_SECONDS)
-        });
+        return {
+          refusal: answer(503, { error: "cannot check the Discord token, try again" }, correlationId, {
+            "retry-after": String(DISCORD_RETRY_SECONDS)
+          })
+        };
       }
       throw error;
     }
+  }
+
+  // Not traced: the website polls it, and it changes nothing.
+  async function readQuota(headers, correlationId) {
+    const { user, refusal } = await identify(headers, correlationId);
+    if (refusal) return refusal;
+    const q = await quota.read(user.user_id);
+    return answer(200, { limit: q.limit, remaining: q.remaining, reset_in_ms: q.resetInMs, paused: q.paused }, correlationId, {
+      "cache-control": "no-store"
+    });
+  }
+
+  async function decide({ headers, rawBody }, route, correlationId, requestId, trace) {
+    const { user, refusal } = await identify(headers, correlationId);
+    if (refusal) return refusal;
 
     trace.user = user;
     const fields = { correlation_id: correlationId, request_id: requestId, user_id: user.user_id, route, auth_cached: user.cached };
@@ -117,7 +136,8 @@ function createHandler({ authenticate, quota, publish, recordTrace = async () =>
     const route = routeOf(path);
     if (!route) return answer(404, { error: "not found" }, correlationId);
     if (method === "OPTIONS") return { statusCode: 204, headers: { ...CORS_HEADERS, "x-correlation-id": correlationId }, body: "" };
-    if (method !== "POST") return answer(405, { error: "method not allowed" }, correlationId, { allow: "POST" });
+    if (method !== METHODS[route]) return answer(405, { error: "method not allowed" }, correlationId, { allow: METHODS[route] });
+    if (route === "quota") return readQuota(headers, correlationId);
 
     const requestId = newRequestId();
     const receivedAt = now();

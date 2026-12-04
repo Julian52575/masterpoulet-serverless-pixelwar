@@ -69,6 +69,10 @@ Every answer to a draw also carries an `x-request-id` header (readable across or
 
 `202` means "safely in the queue", not "on the canvas": `draw-pixel` writes it a moment later, and the listeners then show it. The quota (20 pixels per minute by default, changed with `/admin ratelimit`) is **shared with Discord**: it counts pixels, so a 4×4 brush uses 16, one per request.
 
+### Quota read
+
+`GET /api/quota` (same `Authorization` header) answers `200 { "limit", "remaining", "reset_in_ms", "paused" }`: the user's quota now, without drawing. The website reads it at login and again whenever the Firestore listener on `limits/<user id>` reports a change (no polling), so a `/admin ratelimit` on the user shows up, and is drawn up to, without waiting for a draw reply. It is not traced: it changes nothing. `401` and `503` mean the same as for a draw.
+
 ## 5. Reads and real time (Firestore)
 
 Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at build time. The web `apiKey` only names the project, it is not a secret.

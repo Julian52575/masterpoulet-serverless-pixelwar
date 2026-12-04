@@ -113,3 +113,18 @@ force-with-lease expectation. Never apply or destroy infrastructure for a rebase
 3. Re-run the failed job.
 
 **Prevention:** the CI plans now run with `-lock=false`: a pull request plan never writes state, so it needs no lock and cannot leave one. Deploys (`terraform-root.yml`) still lock, because they apply.
+
+## Website quota differs from Discord
+
+**Error:** after `/admin ratelimit <user> 2000` (then `4000`) in Discord, which answered that the user "can now draw 4000 pixels per minute", the website and `GET /api/quota` on dev still show a limit of 20 for that user.
+
+**Occurrence:** 2026-12-04, on dev.
+
+**Cause:** two different Discord applications. The slash commands were answered by `rulian-test-pixelwar`, while the dev website logs in with `Pixelwar-Masterpoulet-dev` (the `DISCORD_CLIENT_ID` of the `dev` GitHub environment). The first one's *Interactions Endpoint URL* points at another backend, which stored the limit in its own Firestore. Dev never saw the command: its API Gateway logged no `/interactions` request at all in 30 days (only `/api/*` from the website), and its Firestore had no `limits` document, so the website correctly shows the default of 20. Pointing `rulian-test-pixelwar` at dev would not work either: discord-proxy only accepts interactions signed for the public key in the `discord-public-key` secret, which is the dev application's.
+
+**Solution:**
+
+1. Use the environment's own application for commands: invite `Pixelwar-Masterpoulet-dev`'s bot to the server and register its commands with its id and bot token (`register-commands.js`, [README 1.7](../README.md#17-finish-in-the-discord-portal)).
+2. Check its *Developer Portal → General Information → Interactions Endpoint URL* is `https://<gateway_host>/interactions` (`terraform output gateway_host` in `infra/serverless/functions`).
+3. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
+4. Run `/admin ratelimit` again from that application's commands. The website follows it without a reload (it listens to `limits/<user id>`).

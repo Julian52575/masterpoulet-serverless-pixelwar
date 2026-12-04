@@ -297,10 +297,11 @@ The security rules are in [`../firestore/firestore.rules`](../firestore/firestor
 
 - `pixels/*`: anyone may read one pixel, or **list with a `limit` of at most 65536** (one full tile; the website pages by 10000 and its live strips use 8192), so nobody can stream the whole 10000×10000 canvas in one query.
 - `state/canvas`: anyone may read it.
-- everything else (`limits`, `ratelimit`, `processed`, ...): no access at all.
+- `limits/<user id>`: anyone may read one user's limit by id, never list them. The website listens to its own, so `/admin ratelimit` reaches it without polling. It holds the limit, the admin who set it and when, all already visible in Discord.
+- everything else (`ratelimit`, `processed`, ...): no access at all.
 - no write from a browser, anywhere. The functions use service accounts, which are not subject to these rules.
 
-To test them, with Java and the Firebase CLI installed: `firebase emulators:start --only firestore` with this file, then try the queries above (allowed) and a write, a `list` without limit, or a read of `limits/1` (refused).
+To test them, with Java and the Firebase CLI installed: `firebase emulators:start --only firestore` with this file, then try the queries above (allowed) and a write, a `list` without limit, or a read of `ratelimit/1` (refused).
 
 ## Infrastructure checklist
 

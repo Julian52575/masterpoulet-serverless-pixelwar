@@ -33,7 +33,7 @@ flowchart LR
   subgraph GW["API Gateway 'pixelwar' (SA api-gateway)"]
     R1["POST /interactions"]
     R2["GET /api/auth/login, /callback"]
-    R3["POST /api/pixels"]
+    R3["POST /api/pixels, GET /api/quota"]
   end
 
   subgraph HTTP["HTTP functions (Gen2, nodejs22)"]

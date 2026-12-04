@@ -24,16 +24,17 @@ locals {
 
   # Static on purpose: the names feed the gateway, whose config must not read anything that reads the gateway host.
   # max_instances caps the bill: past it, HTTP callers get a 429 and Pub/Sub retries later, so the queue buffers.
+  # min_instances = 1 on discord-proxy only: a cold start takes about 3 s, Discord's deadline for the first answer.
   function_specs = {
-    discord-proxy     = { entry_point = "discordProxy", memory = "256Mi", timeout = 10, max_instances = 10 }
-    web-proxy         = { entry_point = "webProxy", memory = "256Mi", timeout = 15, max_instances = 10 }
-    web-auth          = { entry_point = "webAuth", memory = "256Mi", timeout = 15, max_instances = 3 }
-    draw-pixel        = { entry_point = "drawPixel", memory = "256Mi", timeout = 60, max_instances = 20 }
-    admin-cmd         = { entry_point = "adminCmd", memory = "256Mi", timeout = 540, max_instances = 2 }
-    get-canvas        = { entry_point = "getCanvas", memory = "1Gi", timeout = 300, max_instances = 3 }
-    snapshot-worker   = { entry_point = "snapshotWorker", memory = "1Gi", timeout = 540, max_instances = 2 }
-    snapshot-notifier = { entry_point = "snapshotNotifier", memory = "256Mi", timeout = 60, max_instances = 3 }
-    alert-notifier    = { entry_point = "alertNotifier", memory = "256Mi", timeout = 60, max_instances = 2 }
+    discord-proxy     = { entry_point = "discordProxy", memory = "256Mi", timeout = 10, max_instances = 10, min_instances = 1 }
+    web-proxy         = { entry_point = "webProxy", memory = "256Mi", timeout = 15, max_instances = 10, min_instances = 0 }
+    web-auth          = { entry_point = "webAuth", memory = "256Mi", timeout = 15, max_instances = 3, min_instances = 0 }
+    draw-pixel        = { entry_point = "drawPixel", memory = "256Mi", timeout = 60, max_instances = 20, min_instances = 0 }
+    admin-cmd         = { entry_point = "adminCmd", memory = "256Mi", timeout = 540, max_instances = 2, min_instances = 0 }
+    get-canvas        = { entry_point = "getCanvas", memory = "1Gi", timeout = 300, max_instances = 3, min_instances = 0 }
+    snapshot-worker   = { entry_point = "snapshotWorker", memory = "1Gi", timeout = 540, max_instances = 2, min_instances = 0 }
+    snapshot-notifier = { entry_point = "snapshotNotifier", memory = "256Mi", timeout = 60, max_instances = 3, min_instances = 0 }
+    alert-notifier    = { entry_point = "alertNotifier", memory = "256Mi", timeout = 60, max_instances = 2, min_instances = 0 }
   }
 
   function_env = {
@@ -111,6 +112,7 @@ resource "google_cloudfunctions2_function" "fn" {
     available_memory      = each.value.memory
     timeout_seconds       = each.value.timeout
     max_instance_count    = each.value.max_instances
+    min_instance_count    = each.value.min_instances
     service_account_email = google_service_account.function[each.key].email
     ingress_settings      = "ALLOW_ALL"
 

@@ -26,7 +26,7 @@ Website ◄── Firestore listeners (pixels, state/canvas), read only, protect
 
 ## 3. Cloud Functions (2nd gen)
 
-All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8). The instance caps keep a burst or a load test from running up the bill: past its cap, a function answers 429, which an HTTP caller sees and Pub/Sub retries with backoff, so messages wait in the queue instead.
+All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8). The instance caps keep a burst or a load test from running up the bill: past its cap, a function answers 429, which an HTTP caller sees and Pub/Sub retries with backoff, so messages wait in the queue instead. `discord-proxy` also keeps one instance warm (`min_instances = 1`): a cold start took 2.7 to 3.4 s on a test deployment, while Discord gives up on an interaction not answered within 3 s.
 
 | Function | Source | Entry point | Called by | Memory | Timeout | Max instances |
 |---|---|---|---|---|---|---|

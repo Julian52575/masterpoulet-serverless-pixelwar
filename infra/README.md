@@ -496,7 +496,8 @@ Le budget mensuel du projet est défini en code dans `bootstrap/budget.tf`
 (`budget_amount` dans le tfvars, crédits exclus, alertes par e-mail à 50 %, 90 %
 et 100 % de la dépense réelle et à 100 % de la prévision ; voir
 [bootstrap/README.md](bootstrap/README.md#budget-alert)). Le nombre de nœuds est
-plafonné par le `max_node_count` du pool des runners (`gke/node-pool.tf`). **Un budget d'alerte ne coupe pas
+plafonné par le `max_node_count` du pool des runners (`gke/node-pool.tf`), et chaque
+fonction par son `max_instances` (`serverless/functions/functions.tf`). **Un budget d'alerte ne coupe pas
 automatiquement les ressources ou les dépenses** : aucun automatisme de coupure
 n'est défini par nos stacks. Ne pas confondre
 une alerte avec des mécanismes spécifiques de limitation disponibles pour

@@ -15,10 +15,12 @@ name: ci-sast
 #                    sast-report-<tool>.
 #   commit-reports   push to main only. Collects every sast-report-* artifact
 #                    and commits the reports to main in ONE commit whose message
-#                    ends with [skip ci]. Pushes with the SAST_REPORT_TOKEN PAT
-#                    (so a protected main accepts it without a GitHub Actions
-#                    bypass); the [skip ci] marker plus the .sast/report/**
-#                    paths-ignore stop that PAT push from starting a new run.
+#                    ends with [skip ci]. Creates it through the GraphQL API
+#                    (scripts/commit_via_api.py) so GitHub signs it, with the
+#                    SAST_REPORT_TOKEN PAT (so a protected main accepts it
+#                    without a GitHub Actions bypass); the [skip ci] marker plus
+#                    the .sast/report/** paths-ignore stop that commit from
+#                    starting a new run.
 #                    Never runs on a pull request -- PR branches never carry
 #                    report commits, so report files never cause merge conflicts.
 #   ci-sast-required single stable check for the branch ruleset (add a job to
@@ -42,7 +44,7 @@ name: ci-sast
 # Secrets (repo Settings > Secrets and variables > Actions):
 #   SONARQUBE_TOKEN    -- SonarQube Cloud analysis token (scanner SONAR_TOKEN).
 #   SAST_REPORT_TOKEN  -- PAT with Contents: read and write. commit-reports
-#                         pushes the [skip ci] report commit to main with it.
+#                         creates the signed [skip ci] report commit on main with it.
 
 on:
   push:
@@ -279,31 +281,16 @@ jobs:
             mv "$d" ".sast/report/${tool}"
           done
 
-      # Pushes with SAST_REPORT_TOKEN (a PAT with Contents: write) so a
-      # protected main accepts it without a GitHub Actions bypass. It is set
-      # only for this step, never written to .git/config. A PAT push would
-      # normally re-trigger CI; the [skip ci] marker and the .sast/report/**
-      # paths-ignore prevent that.
+      # Commits through the GraphQL API (createCommitOnBranch) rather than git push, so GitHub signs the
+      # commit and it shows as Verified. SAST_REPORT_TOKEN (a PAT with Contents: write) lets a protected
+      # main accept it without a GitHub Actions bypass; it is set only for this step. A PAT commit would
+      # normally re-trigger CI; the [skip ci] marker and the .sast/report/** paths-ignore prevent that.
       - name: Commit the refreshed reports to main
         env:
-          SAST_REPORT_TOKEN: ${{ secrets.SAST_REPORT_TOKEN }}
+          GH_TOKEN: ${{ secrets.SAST_REPORT_TOKEN }}
         run: |
-          remote="https://x-access-token:${SAST_REPORT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .sast/report
-          if git diff --cached --quiet; then
-            echo "SAST reports unchanged."
-            exit 0
-          fi
-          # [skip ci] so this push starts no further ci / ci-sast run.
-          git commit -m "ci(sast): refresh SAST reports [skip ci] 🤖"
-          for attempt in 1 2 3; do
-            git push "$remote" HEAD:main && exit 0
-            echo "push rejected (attempt ${attempt}); rebasing onto main"
-            git pull --rebase --autostash "$remote" main || break
-          done
-          echo "::warning::could not push the refreshed SAST reports; they will refresh on the next push to main"
+          python3 scripts/commit_via_api.py --branch main --message "ci(sast): refresh SAST reports [skip ci] 🤖" .sast/report \
+            || echo "::warning::could not commit the refreshed SAST reports; they will refresh on the next push to main"
 
   # Passes when every needed job succeeded or was skipped; fails on
   # failure/cancelled. Mirrors ci.yml's ci-required.

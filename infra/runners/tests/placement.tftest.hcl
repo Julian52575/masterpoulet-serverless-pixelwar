@@ -30,7 +30,7 @@ run "verified_dns_retirement_only_scales_replicas" {
     error_message = "Retire legacy DNS only through replica scaling, without modifying managed pod resources."
   }
   assert {
-    condition     = kubectl_manifest.legacy_dns_autoscaler_scale.manifest.spec.replicas == 0 && length(keys(kubectl_manifest.legacy_dns_autoscaler_scale.manifest.spec)) == 1 && kubectl_manifest.legacy_dns_autoscaler_scale.delete.skip
+    condition     = kubectl_manifest.legacy_dns_autoscaler_scale[0].manifest.spec.replicas == 0 && length(keys(kubectl_manifest.legacy_dns_autoscaler_scale[0].manifest.spec)) == 1 && kubectl_manifest.legacy_dns_autoscaler_scale[0].delete.skip
     error_message = "The DNS autoscaler must also retain its managed pod spec and survive Terraform destroy."
   }
 }
@@ -43,7 +43,7 @@ run "restore_recorded_dns_policy" {
   }
 
   assert {
-    condition     = kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"] == var.dns_autoscaler_linear_override && kubectl_manifest.dns_autoscaler_policy.delete.skip
+    condition     = kubectl_manifest.dns_autoscaler_policy[0].manifest.data["linear"] == var.dns_autoscaler_linear_override && kubectl_manifest.dns_autoscaler_policy[0].delete.skip
     error_message = "Rollback must restore the captured DNS policy exactly without destroying the ConfigMap data resource."
   }
 }
@@ -53,10 +53,10 @@ run "zero_worker_control_path" {
 
   assert {
     condition = (
-      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).min == 1 &&
-      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).max == 1 &&
-      !jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).preventSinglePointFailure &&
-      jsondecode(kubectl_manifest.dns_autoscaler_policy.manifest.data["linear"]).includeUnschedulableNodes
+      jsondecode(kubectl_manifest.dns_autoscaler_policy[0].manifest.data["linear"]).min == 1 &&
+      jsondecode(kubectl_manifest.dns_autoscaler_policy[0].manifest.data["linear"]).max == 1 &&
+      !jsondecode(kubectl_manifest.dns_autoscaler_policy[0].manifest.data["linear"]).preventSinglePointFailure &&
+      jsondecode(kubectl_manifest.dns_autoscaler_policy[0].manifest.data["linear"]).includeUnschedulableNodes
     )
     error_message = "Workers must not add redundant DNS replicas on the single system node; preserve the other autoscaler settings."
   }

@@ -125,3 +125,9 @@ variable "cloud_dns_nodes_verified" {
   type        = bool
   default     = false
 }
+
+
+variable "manage_legacy_dns" {
+  type    = bool
+  default = true
+}

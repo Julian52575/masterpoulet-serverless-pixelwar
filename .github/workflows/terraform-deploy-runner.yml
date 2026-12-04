@@ -23,6 +23,7 @@ on:
   push:
     branches: [15-feature-self-run-terraform-related-workflows-checks]
     paths:
+      - infra/gke/**
       - infra/runners/**
       - scripts/arc_bootstrap.py
       - .github/workflows/terraform-deploy-runner.yml
@@ -51,10 +52,30 @@ jobs:
           esac
           echo "envs=$envs" >> "$GITHUB_OUTPUT"
 
+  # The cluster and its runner node pool, before the runners that live on it.
+  # Hosted on purpose, like the runners below: a self-hosted runner cannot redeploy its own cluster.
+  gke:
+    needs: legs
+    strategy:
+      max-parallel: 1
+      matrix:
+        env: ${{ fromJSON(needs.legs.outputs.envs) }}
+    uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    permissions:
+      contents: read
+      id-token: write # needed by the called workflow
+    with:
+      root: gke
+      env: ${{ matrix.env }}
+      runs_on: ubuntu-latest
+      mode: ${{ inputs.mode || 'plan' }} # pushes only plan
+      allow_destroy: ${{ inputs.allow_destroy || false }}
+      ref: ${{ inputs.ref || '' }}
+
   # Plans and optionally applies the runner infra, one environment at a time (dev before prod).
   # Hosted on purpose: the self-hosted runners are what this deploys.
   deploy:
-    needs: legs
+    needs: [legs, gke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

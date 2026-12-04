@@ -27,7 +27,10 @@ collaborateurs ne peuvent pas appliquer depuis leur PC.
 
 Détails utiles :
 
-- Un push sur `infra/runners/**` ou `scripts/arc_bootstrap.py` lance uniquement un `plan`.
+- Le workflow traite d'abord `infra/gke` (cluster et pool de nœuds des runners, via
+  `terraform-root.yml` : verrou, résumé du plan, garde-fou de destruction), puis
+  `infra/runners`. Si le plan ou l'apply du cluster échoue, les runners ne sont pas touchés.
+- Un push sur `infra/gke/**`, `infra/runners/**` ou `scripts/arc_bootstrap.py` lance uniquement un `plan`.
 - Le job tourne sur un runner GitHub hébergé : les runners self-hosted sont ce
   que l'on déploie.
 - Authentification GCP par Workload Identity Federation, sans clé stockée.

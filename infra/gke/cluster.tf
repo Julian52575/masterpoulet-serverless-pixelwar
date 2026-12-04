@@ -54,7 +54,8 @@ resource "google_container_cluster" "gke" {
   # Managed Prometheus scrapes ARC's runner metrics (runners/metrics.tf); the kube-state-metrics components
   # (POD, DEPLOYMENT...) give pod phases. Both feed the cluster dashboard (serverless/functions/cluster.tf).
   monitoring_config {
-    enable_components = ["SYSTEM_COMPONENTS", "POD", "DEPLOYMENT", "DAEMONSET", "STATEFULSET"]
+    # In the order the API returns them: any other order is a change on every plan.
+    enable_components = ["SYSTEM_COMPONENTS", "POD", "DAEMONSET", "DEPLOYMENT", "STATEFULSET"]
     managed_prometheus {
       enabled = true
     }

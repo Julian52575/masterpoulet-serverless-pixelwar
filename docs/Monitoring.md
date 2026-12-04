@@ -73,4 +73,4 @@ Under **Saved** in Logs Explorer and Log Analytics, all named `Pixelwar…` (`lo
 1. `infra/bootstrap` (by hand, once per environment): grants the deployer `roles/monitoring.dashboardEditor`, `alertPolicyEditor` and `notificationChannelEditor`.
 2. GitHub secret `DISCORD_ALERT_WEBHOOK` on the `dev` and `prod` environments (`python3 scripts/gh_secrets.py`).
 3. `infra/serverless/functions` (CI: *Terraform Deploy*): metrics, queries, dashboards, alerts, the alert channel and `alert-notifier`.
-4. `infra/gke` then `infra/runners` (by hand): Managed Prometheus, kube-state-metrics and workload logs, then ARC's metrics and their PodMonitorings (their CRD exists only once managed collection is on).
+4. `infra/gke` then `infra/runners` (CI: *Terraform Deploy Runner*, which runs them in that order): Managed Prometheus, kube-state-metrics and workload logs, then ARC's metrics and their PodMonitorings (their CRD exists only once managed collection is on).

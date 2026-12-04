@@ -26,19 +26,19 @@ Website ◄── Firestore listeners (pixels, state/canvas), read only, protect
 
 ## 3. Cloud Functions (2nd gen)
 
-All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8).
+All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8). The instance caps keep a burst or a load test from running up the bill: past its cap, a function answers 429, which an HTTP caller sees and Pub/Sub retries with backoff, so messages wait in the queue instead. `discord-proxy` also keeps one instance warm (`min_instances = 1`): a cold start took 2.7 to 3.4 s on a test deployment, while Discord gives up on an interaction not answered within 3 s.
 
-| Function | Source | Entry point | Called by | Memory | Timeout |
-|---|---|---|---|---|---|
-| `discord-proxy` | `functions/bot/discord-proxy` | `discordProxy` | API Gateway | 256 MiB | 10 s |
-| `web-proxy` | `functions/bot/web-proxy` | `webProxy` | API Gateway | 256 MiB | 15 s |
-| `web-auth` | `functions/bot/web-auth` | `webAuth` | API Gateway | 256 MiB | 15 s |
-| `draw-pixel` | `functions/bot/draw-pixel` | `drawPixel` | Pub/Sub push | 256 MiB | 60 s |
-| `admin-cmd` | `functions/bot/admin-cmd` | `adminCmd` | Pub/Sub push | 256 MiB | 540 s |
-| `get-canvas` | `functions/bot/get-canvas` | `getCanvas` | Pub/Sub push | 1 GiB | 300 s |
-| `snapshot-worker` | `functions/bot/snapshot-worker` | `snapshotWorker` | Pub/Sub push | 1 GiB | 540 s |
-| `snapshot-notifier` | `functions/bot/snapshot-notifier` | `snapshotNotifier` | Pub/Sub push | 256 MiB | 60 s |
-| `alert-notifier` | `functions/bot/alert-notifier` | `alertNotifier` | Pub/Sub push | 256 MiB | 60 s |
+| Function | Source | Entry point | Called by | Memory | Timeout | Max instances |
+|---|---|---|---|---|---|---|
+| `discord-proxy` | `functions/bot/discord-proxy` | `discordProxy` | API Gateway | 256 MiB | 10 s | 10 |
+| `web-proxy` | `functions/bot/web-proxy` | `webProxy` | API Gateway | 256 MiB | 15 s | 10 |
+| `web-auth` | `functions/bot/web-auth` | `webAuth` | API Gateway | 256 MiB | 15 s | 3 |
+| `draw-pixel` | `functions/bot/draw-pixel` | `drawPixel` | Pub/Sub push | 256 MiB | 60 s | 20 |
+| `admin-cmd` | `functions/bot/admin-cmd` | `adminCmd` | Pub/Sub push | 256 MiB | 540 s | 2 |
+| `get-canvas` | `functions/bot/get-canvas` | `getCanvas` | Pub/Sub push | 1 GiB | 300 s | 3 |
+| `snapshot-worker` | `functions/bot/snapshot-worker` | `snapshotWorker` | Pub/Sub push | 1 GiB | 540 s | 2 |
+| `snapshot-notifier` | `functions/bot/snapshot-notifier` | `snapshotNotifier` | Pub/Sub push | 256 MiB | 60 s | 3 |
+| `alert-notifier` | `functions/bot/alert-notifier` | `alertNotifier` | Pub/Sub push | 256 MiB | 60 s | 2 |
 
 Why these numbers: discord-proxy must answer Discord within 3 s; `/admin clear` deletes every pixel in batches of 400; get-canvas and snapshot-worker decode PNG tiles in memory, and rebuild from all of Firestore when there is no usable snapshot. A function that hits its timeout is retried by Pub/Sub, and every handler is idempotent.
 

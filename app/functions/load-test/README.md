@@ -31,7 +31,7 @@ Log in on the website, then copy the `access_token` it got (from `sessionStorage
 
 1. **Raise the quota of the test users.** A user can draw 20 pixels per minute by default, so almost every draw would answer `429`. An admin runs `/admin ratelimit user:<test user> limit:10000` in Discord (10000 is the maximum).
 2. **Use several users for a big burst.** `draw-pixel` counts each user's pixels in one Firestore document per minute, inside a transaction. Many draws from one user at the same moment all write that same document, so Firestore makes them wait for each other. That shows as retries and a growing queue, which is a real limit, not a bug of the test. With 3 to 5 tokens the draws are spread over more documents.
-3. **Check the safety limits.** Each function should have a maximum number of instances (for example 20 for `draw-pixel`, 10 for `web-proxy`) and the project a budget alert, so a test cannot run up the bill.
+3. **Know the safety limits.** Each function has a maximum number of instances (`max_instances` in `infra/serverless/functions/functions.tf`: 20 for `draw-pixel`, 10 for `web-proxy`), and the project a budget alert (`infra/bootstrap/budget.tf`), so a test cannot run up the bill. A burst above the caps shows as 429s on web-proxy and as messages waiting on `draw-pixel`, which then drain.
 4. **Pick an empty zone** with `--x`, `--y` and `--width`, so the test does not paint over the real drawings. `/admin clear` cleans everything afterwards if needed.
 
 ## What it prints

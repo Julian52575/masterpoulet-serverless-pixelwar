@@ -5,7 +5,7 @@ locals {
   ]))
 
   apis = [
-    "iam", "iamcredentials", "sts", "cloudresourcemanager", "serviceusage", "storage",
+    "iam", "iamcredentials", "sts", "cloudresourcemanager", "serviceusage", "storage", "billingbudgets",
   ]
 
   # What the other stacks create: network, GKE, functions, gateway, Firestore, IAM.

@@ -13,3 +13,12 @@ provider "google" {
   project = var.project_id
   region  = var.region
 }
+
+# The Budget API needs a quota project, which user credentials do not carry.
+provider "google" {
+  alias                 = "billing"
+  project               = var.project_id
+  region                = var.region
+  billing_project       = var.project_id
+  user_project_override = true
+}

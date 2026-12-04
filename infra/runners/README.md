@@ -1,5 +1,9 @@
 # ARC — controller et listener permanents, runners à la demande
 
+> État actuel DEV et préparation Cloud DNS/0–3 : voir infra/gke/CLOUD-DNS-VALIDATION.md et sa procédure native.
+
+Les conclusions antérieures ci-dessous sont historiques ; les étapes déjà appliquées ne sont pas à recommencer.
+
 [Guide et coûts](../README.md) · [Migration et rollback](../gke/README.md)
 
 ## Configuration du 4 décembre 2026

@@ -6,6 +6,54 @@ data "kubernetes_config_map_v1" "dns_autoscaler" {
   }
 }
 
+# Google documents scaling these Deployments; own replicas only, not their pod specs.
+# Keep both resources during rollback: restore replicas before changing node DNS.
+resource "kubernetes_manifest" "legacy_dns_scale" {
+  for_each   = toset(["kube-dns"])
+  depends_on = [kubernetes_manifest.legacy_dns_autoscaler_scale]
+  manifest = {
+    apiVersion = "apps/v1"
+    kind       = "Deployment"
+    metadata   = { name = each.key, namespace = "kube-system" }
+    spec       = { replicas = var.retire_kube_dns ? 0 : 1 }
+  }
+  field_manager {
+    name            = "terraform-dns-scaling"
+    force_conflicts = true
+  }
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = !var.retire_kube_dns || var.cloud_dns_nodes_verified
+      error_message = "Keep kube-dns until Cloud DNS is proven on every node and a newly started worker. Updating the cluster alone does not migrate existing nodes."
+    }
+  }
+}
+
+# Stop the autoscaler before scaling DNS, so it cannot restore a DNS replica.
+resource "kubernetes_manifest" "legacy_dns_autoscaler_scale" {
+  manifest = {
+    apiVersion = "apps/v1"
+    kind       = "Deployment"
+    metadata   = { name = "kube-dns-autoscaler", namespace = "kube-system" }
+    spec       = { replicas = var.retire_kube_dns ? 0 : 1 }
+  }
+  field_manager {
+    name            = "terraform-dns-scaling"
+    force_conflicts = true
+  }
+  wait {
+    rollout = true
+  }
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = !var.retire_kube_dns || var.cloud_dns_nodes_verified
+      error_message = "Verify Cloud DNS on all nodes before stopping the legacy DNS autoscaler."
+    }
+  }
+}
+
 resource "kubernetes_config_map_v1_data" "dns_autoscaler" {
   metadata {
     name      = data.kubernetes_config_map_v1.dns_autoscaler.metadata[0].name

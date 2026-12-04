@@ -11,7 +11,7 @@ node_pool_name             = "github-runners"
 machine_type               = "e2-standard-2"
 disk_size_gb               = 30
 disk_type                  = "pd-standard"
-node_autoscaling           = { min = 0, max = 2 }
+node_autoscaling           = { min = 0, max = 3 }
 system_node_pool_name      = "system"
 system_machine_type        = "e2-small"
 e2_small_capacity_verified = false

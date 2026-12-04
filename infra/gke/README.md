@@ -1,5 +1,9 @@
 # GKE — pools système et workers DEV/PROD
 
+> État actuel DEV et préparation Cloud DNS/0–3 : [rapport](CLOUD-DNS-VALIDATION.md).
+
+Les conclusions antérieures ci-dessous sont historiques ; les étapes déjà appliquées ne sont pas à recommencer.
+
 [Guide et coûts](../README.md) · [Recette ARC](../runners/README.md)
 
 ## Architecture finalisée le 4 décembre 2026

@@ -88,7 +88,7 @@ variable "node_autoscaling" {
     min = number
     max = number
   })
-  default = { min = 0, max = 2 }
+  default = { min = 0, max = 3 }
 
   validation {
     condition = (
@@ -111,6 +111,12 @@ variable "system_machine_type" {
   description = "Requested e2-small target, not yet qualified. Keep workers until real capacity, peaks and rollouts pass; e2-medium remains the dd4b920 fallback."
   type        = string
   default     = "e2-small"
+}
+
+variable "node_version" {
+  description = "Optional supported newer GKE node version for a staged DNS migration. Null leaves automatic upgrades in control; upgrading to the same version does not migrate DNS."
+  type        = string
+  default     = null
 }
 
 variable "e2_small_capacity_verified" {

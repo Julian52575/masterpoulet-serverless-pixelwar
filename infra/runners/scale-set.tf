@@ -21,7 +21,7 @@ resource "helm_release" "arc_runner_scale_set" {
     githubConfigSecret = "arc-rw"
     runnerScaleSetName = var.runner_scale_set_name
     minRunners         = 0
-    maxRunners         = 2
+    maxRunners         = 3
     controllerServiceAccount = {
       namespace = helm_release.arc_controller.namespace
       name      = "arc-controller"

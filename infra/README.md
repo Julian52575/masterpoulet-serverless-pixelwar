@@ -1,5 +1,9 @@
 # Infrastructure Masterpoulet — guide de l'équipe
 
+> État actuel DEV et préparation Cloud DNS/0–3 : voir infra/gke/CLOUD-DNS-VALIDATION.md et sa procédure native.
+
+Les conclusions antérieures ci-dessous sont historiques ; les étapes déjà appliquées ne sont pas à recommencer.
+
 **Mise à jour du 4 décembre 2026 :** retour à la cible system **e2-small**,
 avec observabilité conservée, listener 10m/32Mi et collecte ARC 60s autorisée.
 **Migration e2-small bloquée faute de marge RAM**, secours e2-medium conservé.

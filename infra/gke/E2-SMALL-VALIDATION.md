@@ -1,5 +1,9 @@
 # Retour à l'objectif e2-small — validation du 4 décembre 2026
 
+> État actuel DEV et préparation Cloud DNS/0–3 : [rapport](CLOUD-DNS-VALIDATION.md).
+
+Les conclusions antérieures ci-dessous sont historiques ; les étapes déjà appliquées ne sont pas à recommencer.
+
 [Commandes et rollback](MIGRATION.md) · [Coûts détaillés](COSTS-2026-12-04.md) ·
 [Référence e2-medium dd4b920](VALIDATION-2026-12-04.md)
 

@@ -40,7 +40,7 @@ run "capacity_and_isolation" {
   assert {
     condition = (
       google_container_node_pool.runners.autoscaling[0].total_min_node_count == 0 &&
-      google_container_node_pool.runners.autoscaling[0].total_max_node_count == 2 &&
+      google_container_node_pool.runners.autoscaling[0].total_max_node_count == 3 &&
       google_container_node_pool.runners.initial_node_count == 0 &&
       google_container_node_pool.runners.name == "github-runners" &&
       google_container_node_pool.runners.node_config[0].machine_type == "e2-standard-2" &&
@@ -54,6 +54,11 @@ run "capacity_and_isolation" {
   assert {
     condition     = google_container_cluster.gke.name == var.cluster_name && google_project_service.container.disable_on_destroy == false
     error_message = "Preserve cluster identity and never disable its API on removal."
+  }
+
+  assert {
+    condition     = google_container_cluster.gke.dns_config[0].cluster_dns == "CLOUD_DNS" && google_container_cluster.gke.dns_config[0].cluster_dns_scope == "CLUSTER_SCOPE"
+    error_message = "Preserve cluster-local DNS semantics; never enable VPC scope."
   }
 
   assert {
@@ -87,7 +92,7 @@ run "small_probe_keeps_permanent_workers" {
 
   variables {
     e2_small_capacity_verified = false
-    node_autoscaling           = { min = 1, max = 2 }
+    node_autoscaling           = { min = 1, max = 3 }
   }
 
   assert {

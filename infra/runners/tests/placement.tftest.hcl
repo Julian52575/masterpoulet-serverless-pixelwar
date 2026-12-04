@@ -9,6 +9,26 @@ mock_provider "kubernetes" {
   }
 }
 
+run "dns_retirement_requires_node_verification" {
+  command = plan
+  variables {
+    retire_kube_dns = true
+  }
+  expect_failures = [kubernetes_manifest.legacy_dns_autoscaler_scale]
+}
+
+run "verified_dns_retirement_only_scales_replicas" {
+  command = plan
+  variables {
+    retire_kube_dns          = true
+    cloud_dns_nodes_verified = true
+  }
+  assert {
+    condition     = alltrue([for deployment in kubernetes_manifest.legacy_dns_scale : deployment.manifest.spec.replicas == 0 && length(keys(deployment.manifest.spec)) == 1])
+    error_message = "Retire legacy DNS only through replica scaling, without modifying managed pod resources."
+  }
+}
+
 run "restore_recorded_dns_policy" {
   command = plan
 
@@ -49,9 +69,9 @@ run "zero_worker_control_path" {
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.nodeSelector["cloud.google.com/gke-nodepool"] == "github-runners" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).template.spec.tolerations[0].effect == "NoSchedule" &&
       yamldecode(helm_release.arc_runner_scale_set.values[0]).minRunners == 0 &&
-      yamldecode(helm_release.arc_runner_scale_set.values[0]).maxRunners == 2
+      yamldecode(helm_release.arc_runner_scale_set.values[0]).maxRunners == 3
     )
-    error_message = "Only ephemeral runners tolerate workers, with zero idle runners and at most two active runners."
+    error_message = "Only ephemeral runners tolerate workers, with zero idle runners and at most three active runners."
   }
 
   assert {

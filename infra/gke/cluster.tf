@@ -1,11 +1,15 @@
 resource "google_container_cluster" "gke" {
-  project                  = var.project_id
-  name                     = var.cluster_name
-  location                 = var.zone
-  deletion_protection      = var.deletion_protection
-  network                  = data.google_compute_network.vpc.self_link
-  subnetwork               = data.google_compute_subnetwork.subnet.self_link
-  networking_mode          = "VPC_NATIVE"
+  project             = var.project_id
+  name                = var.cluster_name
+  location            = var.zone
+  deletion_protection = var.deletion_protection
+  network             = data.google_compute_network.vpc.self_link
+  subnetwork          = data.google_compute_subnetwork.subnet.self_link
+  networking_mode     = "VPC_NATIVE"
+  dns_config {
+    cluster_dns       = "CLOUD_DNS"
+    cluster_dns_scope = "CLUSTER_SCOPE"
+  }
   remove_default_node_pool = true
   initial_node_count       = 1
   enable_shielded_nodes    = true
@@ -99,5 +103,5 @@ resource "google_container_cluster" "gke" {
     }
   }
 
-  depends_on = [google_project_iam_member.nodes, google_project_service.container]
+  depends_on = [google_project_iam_member.nodes, google_project_service.container, google_project_service.dns]
 }

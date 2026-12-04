@@ -1,4 +1,5 @@
 resource "google_container_node_pool" "runners" {
+  version            = var.node_version
   project            = var.project_id
   name               = var.node_pool_name
   location           = var.zone
@@ -70,6 +71,7 @@ resource "google_container_node_pool" "runners" {
 }
 
 resource "google_container_node_pool" "system" {
+  version           = var.node_version
   project           = var.project_id
   name              = var.system_node_pool_name
   location          = var.zone

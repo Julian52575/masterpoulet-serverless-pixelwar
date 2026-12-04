@@ -110,3 +110,15 @@ variable "dns_autoscaler_linear_override" {
     error_message = "Supply the captured linear JSON object, including preventSinglePointFailure, or leave null."
   }
 }
+
+variable "retire_kube_dns" {
+  description = "Scale only the two legacy DNS Deployments to zero AFTER every node and pod uses Cloud DNS; keep false during migration."
+  type        = bool
+  default     = false
+}
+
+variable "cloud_dns_nodes_verified" {
+  description = "Operator confirmation of DNS resolution on every migrated node, including a newly started worker. Does not certify e2-small capacity."
+  type        = bool
+  default     = false
+}

@@ -1,5 +1,5 @@
 resource "helm_release" "arc_runner_scale_set" {
-  name             = "masterpoulet-gke-runners"
+  name             = var.runner_scale_set_name
   namespace        = "arc-runners"
   create_namespace = false
   repository       = "oci://ghcr.io/actions/actions-runner-controller-charts"
@@ -19,7 +19,7 @@ resource "helm_release" "arc_runner_scale_set" {
   values = [yamlencode({
     githubConfigUrl    = "https://github.com/Julian52575/masterpoulet-serverless-pixelwar"
     githubConfigSecret = "arc-rw"
-    runnerScaleSetName = "masterpoulet-gke-runners"
+    runnerScaleSetName = var.runner_scale_set_name
     minRunners         = 0
     maxRunners         = 2
     controllerServiceAccount = {
@@ -55,8 +55,9 @@ resource "helm_release" "arc_runner_scale_set" {
           image   = "ghcr.io/actions/actions-runner:2.338.2"
           command = ["/home/runner/run.sh"]
           resources = {
-            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "1Gi" }
-            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "2Gi" }
+            # The frontend deploy (Node.js, node_modules, build, firebase-tools) outgrew 2Gi and was evicted.
+            requests = { cpu = "500m", memory = "512Mi", "ephemeral-storage" = "2Gi" }
+            limits   = { cpu = "1", memory = "1Gi", "ephemeral-storage" = "6Gi" }
           }
           securityContext = {
             allowPrivilegeEscalation = false

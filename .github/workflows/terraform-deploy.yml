@@ -30,7 +30,16 @@ run-name: "Terraform ${{ inputs.mode || 'apply' }} ${{ inputs.environment || 'bo
 # !cancelled() keeps later legs running after a failure; the env conditions skip unselected ones.
 # secrets: inherit is required: without it the called job's environment secrets (Discord) arrive empty.
 jobs:
+  select-runner:
+    permissions:
+      actions: write
+    uses: ./.github/workflows/select-runner.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
+    with:
+      # Tag pushes have no inputs and deploy both
+      environments: ${{ inputs.environment == 'both' || !inputs.environment && '["dev","prod"]' || format('["{0}"]', inputs.environment) }}
+
   dev-foundation:
+    needs: select-runner
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -40,12 +49,13 @@ jobs:
     with:
       root: foundation
       env: dev
+      runs_on: ${{ needs.select-runner.outputs.dev }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}
 
   dev-functions:
-    needs: dev-foundation
+    needs: [select-runner, dev-foundation]
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -55,13 +65,14 @@ jobs:
     with:
       root: serverless/functions
       env: dev
+      runs_on: ${{ needs.select-runner.outputs.dev }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}
       adopt: true
 
   dev-frontend:
-    needs: dev-functions
+    needs: [select-runner, dev-functions]
     if: ${{ !cancelled() && contains(fromJSON('["dev","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -71,13 +82,14 @@ jobs:
     with:
       root: frontend
       env: dev
+      runs_on: ${{ needs.select-runner.outputs.dev }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}
       deploy_frontend: true
 
   prod-foundation:
-    needs: dev-frontend
+    needs: [select-runner, dev-frontend]
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -87,12 +99,13 @@ jobs:
     with:
       root: foundation
       env: prod
+      runs_on: ${{ needs.select-runner.outputs.prod }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}
 
   prod-functions:
-    needs: prod-foundation
+    needs: [select-runner, prod-foundation]
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -102,13 +115,14 @@ jobs:
     with:
       root: serverless/functions
       env: prod
+      runs_on: ${{ needs.select-runner.outputs.prod }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}
       adopt: true
 
   prod-frontend:
-    needs: prod-functions
+    needs: [select-runner, prod-functions]
     if: ${{ !cancelled() && contains(fromJSON('["prod","both"]'), inputs.environment || 'both') }}
     uses: ./.github/workflows/terraform-root.yml # zizmor: ignore[self-repository] -- actionlint rejects `$/`
     secrets: inherit # zizmor: ignore[secrets-inherit] -- environment secrets reach a called job only this way
@@ -118,6 +132,7 @@ jobs:
     with:
       root: frontend
       env: prod
+      runs_on: ${{ needs.select-runner.outputs.prod }}
       mode: ${{ inputs.mode || 'apply' }}
       allow_destroy: ${{ inputs.allow_destroy || false }} # tag pushes never destroy
       ref: ${{ inputs.ref || '' }}

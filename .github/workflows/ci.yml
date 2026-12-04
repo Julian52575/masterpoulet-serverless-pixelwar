@@ -241,6 +241,8 @@ jobs:
   terraform:
     name: terraform (${{ matrix.root }}, ${{ matrix.env }})
     needs: terraform-roots
+    # GitHub-hosted like the rest of CI: every PR push would otherwise queue plans on the 2 GKE runners per env,
+    # starving the deploys that select-runner sends there.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

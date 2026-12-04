@@ -1,10 +1,10 @@
-# Reusable: deploys one Terraform root to one environment. Called by terraform-deploy.yml.
+# Reusable: deploys one Terraform root to one environment. Called by terraform-deploy.yml and terraform-deploy-runner.yml.
 name: Terraform Root
 on:
   workflow_call:
     inputs:
       root:
-        description: "Path under infra/ (foundation, serverless/functions, frontend)"
+        description: "Path under infra/ (foundation, serverless/functions, frontend, gke)"
         type: string
         required: true
       env:

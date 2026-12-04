@@ -492,10 +492,13 @@ Public NAT comprend notamment, jusqu'à 32 VM, 0,0014 USD/VM utilisatrice/heure,
 indicatifs en USD à revérifier selon devise et contrat ; l'allocation automatique
 peut utiliser plusieurs IP. Voir la [tarification réseau](https://cloud.google.com/vpc/network-pricing).
 
-Créer des budgets/alertes dans **Billing → Budgets & alerts**, avec les bons
-projets, seuils et destinataires, et suivre les rapports. **Un budget d'alerte ne
-coupe pas automatiquement les ressources ou les dépenses.** Aucun budget,
-plafond ou automatisme de coupure n'est défini par nos stacks. Ne pas confondre
+Le budget mensuel du projet est défini en code dans `bootstrap/budget.tf`
+(`budget_amount` dans le tfvars, crédits exclus, alertes par e-mail à 50 %, 90 %
+et 100 % de la dépense réelle et à 100 % de la prévision ; voir
+[bootstrap/README.md](bootstrap/README.md#budget-alert)). Le nombre de nœuds est
+plafonné par le `max_node_count` du pool des runners (`gke/node-pool.tf`). **Un budget d'alerte ne coupe pas
+automatiquement les ressources ou les dépenses** : aucun automatisme de coupure
+n'est défini par nos stacks. Ne pas confondre
 une alerte avec des mécanismes spécifiques de limitation disponibles pour
 certains services. Voir les [budgets Cloud Billing](https://docs.cloud.google.com/billing/docs/how-to/budgets).
 

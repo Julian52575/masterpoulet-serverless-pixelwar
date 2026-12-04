@@ -22,6 +22,7 @@ flowchart TB
     Roles["~21 project roles<br/>network, container, functions, run, pubsub,<br/>firestore, firebase, secrets, apigateway,<br/>scheduler, storage, IAM, logging.configWriter"]
     Custom["Custom role pixelwarSavedQueryWriter<br/>shared Cloud Logging saved queries"]
     State[("GCS state bucket<br/>versioned, public access blocked")]
+    Budget["Monthly budget alert<br/>(billing account, optional)"]
   end
   GH --> Prov --> Pool
   Pool -- "workloadIdentityUser<br/>(principalSet by repo)" --> SA
@@ -80,6 +81,19 @@ An adopted state bucket keeps its hand-set lifecycle and encryption rules
 holds the project roles listed in `main.tf` (`deployer_roles`), enough for the
 network, GKE, runners and functions stacks. It is broad on purpose: it manages
 IAM bindings. Trim the list if you deploy fewer stacks.
+
+## Budget alert
+
+Set `budget_amount` (a whole amount in the billing account's currency, `50` on
+dev) and apply: it enables the Budget API and creates a monthly budget on the
+project. Billing account admins get an email when actual spend passes 50 %, 90 %
+and 100 % of it, and when the month's forecast reaches 100 %. Credits are
+excluded, so on free credits it still tracks what the project burns. It only
+alerts: nothing is stopped or capped.
+
+It lives here, not in a stack CI applies, because budgets belong to the billing
+account: whoever applies needs `roles/billing.costsManager` (or admin) on it, which
+the deployer must not have. Leave `budget_amount` unset to skip it.
 
 ## Destroy
 

@@ -13,6 +13,7 @@ type QueryCallback = (snap: {
 let docListeners: Map<string, DocCallback>
 let queryListeners: Map<string, QueryCallback>
 let queryErrors: Map<string, (err: { code: string; message: string }) => void>
+let docErrors: Map<string, (err: { code: string; message: string }) => void>
 let mockDocs: Map<string, Record<string, unknown>>
 let tileDocs: Map<string, Record<string, unknown>[]>
 let tileLoads: string[]
@@ -54,7 +55,10 @@ vi.mock('firebase/firestore', () => {
         queryListeners.set(key, onNext as QueryCallback)
         if (onError) queryErrors.set(key, onError)
       }
-      else docListeners.set(target.path, onNext as DocCallback)
+      else {
+        docListeners.set(target.path, onNext as DocCallback)
+        if (onError) docErrors.set(target.path, onError)
+      }
       return () => {
         if (key) queryListeners.delete(key)
         else docListeners.delete(target.path)
@@ -91,6 +95,7 @@ beforeEach(() => {
   docListeners = new Map()
   queryListeners = new Map()
   queryErrors = new Map()
+  docErrors = new Map()
   mockDocs = new Map()
   tileDocs = new Map()
   tileLoads = []
@@ -368,6 +373,20 @@ describe('App', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('reads the quota again when the rules refuse the limits listener', async () => {
+    sessionStorage.setItem('pixelwar_token', 'tok')
+    replies[DISCORD_ME] = { body: { id: '80351110224678912', username: 'nelly', avatar: 'abc' } }
+    replies['/api/quota'] = { body: { limit: 20, remaining: 20, reset_in_ms: 60000, paused: false } }
+    await setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide Discord panel' }))
+    await waitFor(() => expect(docErrors.has('limits/80351110224678912')).toBe(true))
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('20/20 px'))
+    // Raised between the login read and the refused listener.
+    replies['/api/quota'] = { body: { limit: 4000, remaining: 4000, reset_in_ms: 60000, paused: false } }
+    act(() => docErrors.get('limits/80351110224678912')!({ code: 'permission-denied', message: 'denied' }))
+    await waitFor(() => expect(screen.getByLabelText('Pixels left')).toHaveTextContent('4000/4000 px'))
   })
 
   it('reads the quota once when the Discord profile is unavailable', async () => {

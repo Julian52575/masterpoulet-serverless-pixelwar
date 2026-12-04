@@ -314,8 +314,8 @@ export default function App({
       }
     }
     // The listener's first snapshot does the initial read; without the profile, read once.
-    // A listener error (rules not deployed yet) leaves the draw replies to update the quota.
-    const unsub = db && profileId ? onSnapshot(doc(db, 'limits', profileId), () => void read(), () => {}) : (read(), undefined)
+    // A listener error (rules not deployed yet) still reads once; draw replies update it from there.
+    const unsub = db && profileId ? onSnapshot(doc(db, 'limits', profileId), () => void read(), () => void read()) : (read(), undefined)
     document.addEventListener('visibilitychange', read)
     return () => {
       live = false

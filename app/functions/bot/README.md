@@ -30,7 +30,7 @@ Every log line is JSON on stdout (`severity`, `message`, `function`, `timestamp`
 
 ### Tracing
 
-Every function sends OpenTelemetry spans to Cloud Trace (`tracing.js`, the same file in every function):
+Every function sends OpenTelemetry spans to Cloud Trace (`@pixelwar/shared/tracing`, see [`../shared`](../shared/README.md)):
 
 - the proxies open a span per request, and each publish opens a `publish <topic>` span whose W3C `traceparent` is added to the Pub/Sub message attributes;
 - each worker continues that trace from the message attributes, so one Discord command or web draw is **one trace** across functions;
@@ -39,6 +39,40 @@ Every function sends OpenTelemetry spans to Cloud Trace (`tracing.js`, the same 
 - inside a span, every log line also has `trace_id`, `span_id` and the Cloud Logging trace fields, so Trace Explorer links each trace to its logs.
 
 Spans are sent before the function answers, because Cloud Functions slow the CPU down once the answer is sent. Settings and IAM: see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md).
+
+### Trace records
+
+Spans are sampled and kept 30 days. Each request therefore also gets a complete **trace record** in Cloud Logging: every service it goes through logs **one structured line**, `message: "trace record"`, with its own part of the request (`@pixelwar/shared/trace-record`). Lines are only appended, so nothing is lost, and a request's lines share its `request_id`.
+
+| Field | Logged by | Content |
+|---|---|---|
+| `request_id`, `service`, `schema_version` | every line | `request_id` joins the lines of one request |
+| `source`, `correlation_id` | the services that receive the request | `source` is `web`, `discord` or `scheduler` |
+| `request` | web-proxy, discord-proxy, web-auth (callback), snapshot-worker (scheduled runs) | `received_at`, `user_id` (`null` when unauthenticated, `scheduler` for the scheduled snapshot), `username`, `route` or `command` |
+| `response` | the proxies, web-auth | the HTTP `status` sent back, `sent_at` |
+| `event` | the proxies | the published event: `id`, `type`, `topic`, `time` (CloudEvents names) |
+| `outcome` | whoever ends the request: the proxy when it refuses, else the worker (snapshot-notifier for `/snapshot`) | `ok`, and when not ok a `reason`: `invalid_request`, `unauthorized`, `paused`, `rate_limited`, `discord_error` or `internal_error`. A retried failure logs again: the latest outcome wins |
+
+The `request_id` is the Discord interaction id, a UUID made by web-proxy or web-auth (sent back in `x-request-id`), or `scheduled-<message id>`. Failed outcomes are logged as `WARNING`. Like every log line, a trace record carries the Cloud Logging trace fields, so Logs Explorer opens its trace in one click.
+
+The lines are routed to the **`pixelwar-traces`** log bucket, kept **7 days**, with Log Analytics enabled, and left out of `_Default` (see [INFRASTRUCTURE.md](../INFRASTRUCTURE.md)). The metric `logging.googleapis.com/user/pixelwar/request_failures` counts failures by `service` and `reason` (for example `web-auth` + `discord_error`: logins Discord broke).
+
+**Browsing.** Terraform defines shared saved queries (`infra/serverless/functions/logging.tf`), listed under **Saved** in Logs Explorer and Log Analytics:
+
+| Saved query | Where | Shows |
+|---|---|---|
+| Pixelwar: trace records | Logs Explorer | every trace record line |
+| Pixelwar: failed requests | Logs Explorer | lines with `outcome.ok=false` |
+| Pixelwar: requests of the last day | Log Analytics | one row per request, latest first; after a retry the latest outcome wins |
+| Pixelwar: 20 latest requests, step by step across services | Log Analytics | every line of the 20 latest requests, grouped by request; uncomment its `request_id` line to follow one request |
+| Pixelwar: admin commands (/admin, /snapshot) | Log Analytics | admin commands of the last 7 days, one row each: command, caller, status, outcome |
+| Pixelwar: failures by service and reason | Log Analytics | failed requests of the last 7 days, most frequent first |
+
+More Log Analytics queries (end-to-end time, unfinished requests, retries, traffic, users, refusals), the Logs Explorer queries on the functions' own logs, the dashboards and the alerts are listed in [docs/Monitoring.md](../../../docs/Monitoring.md).
+
+A Logs Explorer saved query does not keep its scope: first pick *Refine scope → Log view → pixelwar-traces/_AllLogs*, since the lines are not in `_Default`. To follow one request there, filter `jsonPayload.request_id="<id>"`. The SQL lives in `infra/serverless/functions/queries/`.
+
+Access is plain Google Cloud IAM: who can read the bucket's view (for example `roles/logging.viewAccessor` on it) can browse the records.
 
 ## Commands
 
@@ -98,7 +132,7 @@ The gateway must forward the request body **unchanged** and the `x-signature-ed2
 | | |
 |---|---|
 | Trigger | Pub/Sub push from `draw-pixel`, `POST /` |
-| Handles | `draw` (Discord `/draw`) and `web.draw` (website pixel and brush); any other type answers `400` and goes to the dead-letter topic |
+| Handles | `draw` (Discord `/draw`) and `web.draw` (website pixels); any other type answers `400` and goes to the dead-letter topic |
 | Publishes to | nothing: the website sees new pixels through its Firestore listeners |
 | Env | none |
 | Needs | `roles/datastore.user` |
@@ -138,25 +172,25 @@ Some of its files are shared with other services (see *Development*).
 
 | | |
 |---|---|
-| Trigger | `POST /pixels` and `POST /brush` (with or without an `/api` prefix), from the website through the API Gateway |
+| Trigger | `POST /pixels` (with or without an `/api` prefix), from the website through the API Gateway |
 | Auth | `Authorization: Bearer <Discord access token>` (OAuth2, scope `identify`; read from `X-Forwarded-Authorization` first, where the API Gateway moves it), checked with `GET https://discord.com/api/v10/users/@me`; the answer is cached 5 minutes per token, keyed by a SHA-256 hash of the token |
 | Reads | `state/canvas` (pause), `limits/{user_id}` and `ratelimit/{user_id}_{minute}` (quota), never writes |
 | Publishes to | `draw-pixel` (`web.draw`, attributes `type`, `source`, `correlation_id`) |
 | Env | `DRAW_TOPIC` (required) |
 | Needs | `roles/datastore.viewer`, `roles/pubsub.publisher` on `draw-pixel`; outbound HTTPS to `discord.com` |
 
-Bodies: `{ x, y, color }` for `/pixels`, `{ x, y, color, size }` for `/brush` (a square of `size` 1 to 16 around the point, clipped to the grid). `color` is a palette name or a hex code. The author always comes from the token: an `author` field in the body is ignored.
+Body: `{ x, y, color }`, one pixel per request (the website draws a brush as one request per pixel). `color` is a palette name or a hex code. The author always comes from the token: an `author` field in the body is ignored.
 
 | Status | When |
 |---|---|
-| `202 { accepted }` | queued; `accepted` is the number of pixels that fit in the remaining quota |
-| `400 { error }` | invalid JSON, coordinates, color or size, or a body over 1 KB |
+| `202 { accepted, limit, remaining, reset_in_ms }` | queued; `remaining` pixels are left this minute, which ends in `reset_in_ms` |
+| `400 { error }` | invalid JSON, coordinates or color, or a body over 1 KB |
 | `401` | missing token, or a token Discord refuses |
 | `423` | drawing is paused |
-| `429 { limit, retry_after }` | quota used up this minute (also a `Retry-After` header) |
+| `429 { limit, retry_after, reset_in_ms }` | quota used up this minute (also a `Retry-After` header) |
 | `503` | Discord could not be reached to check the token |
 
-Every answer carries an `x-correlation-id` header, which is also the `correlation_id` of the published event. The website may send its own in an `X-Correlation-Id` request header (8 to 64 letters, digits, `-` or `_`; anything else is replaced). The event's `request_id`, which `draw-pixel` uses to drop duplicates, is always a new UUID created by the proxy, never the browser's id. The pause and quota checks are a fast answer for the user: `draw-pixel` checks them again in its transaction and stays the authority. The proxy does not answer CORS preflights: the website must be served from the same origin as the API.
+Every answer carries an `x-correlation-id` header, which is also the `correlation_id` of the published event. The website may send its own in an `X-Correlation-Id` request header (8 to 64 letters, digits, `-` or `_`; anything else is replaced). The event's `request_id`, which `draw-pixel` uses to drop duplicates, is always a new UUID created by the proxy, never the browser's id. The pause and quota checks are a fast answer for the user: `draw-pixel` checks them again in its transaction and stays the authority. The gateway answers CORS preflights and the proxy adds CORS headers (`access-control-allow-origin: *`), so the website can be served from another origin (Firebase Hosting).
 
 ### web-auth
 
@@ -250,25 +284,26 @@ Every command is idempotent: a receipt in `processed/{interaction_id}` (Discord)
 | `ratelimit/{user_id}_{minute}` | fixed-window counter, `expires_at` | hidden |
 | `processed/{interaction_id}`, `processed/{request_id}_{chunk}` | idempotency receipt, `expires_at` | hidden |
 
-Only single-field indexes are used (including `pixels.tile` and `pixels.written_at`, created automatically). TTL policies on `ratelimit.expires_at` and `processed.expires_at` clean old documents.
+Besides the automatic single-field indexes (including `pixels.tile` and `pixels.written_at`), one composite index `pixels (tile, x)` serves the website's live strips. TTL policies on `ratelimit.expires_at` and `processed.expires_at` clean old documents.
 
 ### Real time for the website (Firestore listeners)
 
 The website gets live updates by **listening to Firestore** with the Firebase web SDK, as on the team diagram ("event streaming on NoSQL data"): no polling, no WebSocket service, and only changed pixels are sent after the first load. All writes still go through `web-proxy` → `draw-pixel`; the browser can never write.
 
 1. `onSnapshot(doc(db, "state", "canvas"))`: show the pause banner from `paused`; when `cleared_at` moves forward, wipe the local canvas and ignore any pixel with `updated_at <= cleared_at` (admin-cmd deletes them in batches, so `removed` changes may still arrive for a while).
-2. For each **visible tile**: `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), limit(65536)))`. The first callback gives the whole tile (chunked loading); the next ones only the `added`, `modified` and `removed` pixels. Stop the listener when the tile leaves the screen, and keep at most a few dozen listeners.
+2. For each **visible tile**: a one-shot `getDocs(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), orderBy(documentId()), limit(10000)))`, paged with `startAfter`, the first time it comes on screen, then live updates on strips of 32 columns (`where("x", ">=", x0)`, `where("x", "<", x0 + 32)`, `limit(8192)`): a live query may not ask for more than 10000 documents. At most 96 strips are live, the closest to the view's center, and none when more than 16 tiles are visible. See section 5 of [`../WEB_CONTRACT.md`](../WEB_CONTRACT.md).
 3. Pixel inspection: `getDoc(doc(db, "pixels", "<x>_<y>"))` gives the color, `author_name`, `author` and `updated_at`.
 4. After a network cut the SDK reconnects and replays what was missed by itself.
 
 The security rules are in [`../firestore/firestore.rules`](../firestore/firestore.rules):
 
-- `pixels/*`: anyone may read one pixel, or **list with a `limit` of at most 65536** (one full tile), so nobody can stream the whole 10000×10000 canvas in one query.
+- `pixels/*`: anyone may read one pixel, or **list with a `limit` of at most 65536** (one full tile; the website pages by 10000 and its live strips use 8192), so nobody can stream the whole 10000×10000 canvas in one query.
 - `state/canvas`: anyone may read it.
-- everything else (`limits`, `ratelimit`, `processed`, ...): no access at all.
+- `limits/<user id>`: anyone may read one user's limit by id, never list them. The website listens to its own, so `/admin ratelimit` reaches it without polling. It holds the limit, the admin who set it and when, all already visible in Discord.
+- everything else (`ratelimit`, `processed`, ...): no access at all.
 - no write from a browser, anywhere. The functions use service accounts, which are not subject to these rules.
 
-To test them, with Java and the Firebase CLI installed: `firebase emulators:start --only firestore` with this file, then try the queries above (allowed) and a write, a `list` without limit, or a read of `limits/1` (refused).
+To test them, with Java and the Firebase CLI installed: `firebase emulators:start --only firestore` with this file, then try the queries above (allowed) and a write, a `list` without limit, or a read of `ratelimit/1` (refused).
 
 ## Infrastructure checklist
 
@@ -291,4 +326,4 @@ npm test
 
 The tests use `node:test` and an in-memory Firestore, so they need no emulator or network. CI runs them for every service, along with `npm audit` (see `.github/workflows/ci.yml`).
 
-Each Cloud Function is deployed from its own folder, so code used by several services is copied into each of them (`envelope.js`, `discord.js`, `reply.js`, `state.js`, `pixels.js`, `png.js`, `logger.js`, `tracing.js`...). The `SHARED` table at the top of each `shared.test.js` lists which services hold the same file; the test fails as soon as two copies differ. Change a shared file in every service that has it.
+Tracing and logging live in the [`@pixelwar/shared`](../shared/README.md) package, which every function depends on. Other code used by several services is still copied into each of them (`envelope.js`, `discord.js`, `reply.js`, `state.js`, `pixels.js`, `png.js`...). The `SHARED` table at the top of each `shared.test.js` lists which services hold the same file; the test fails as soon as two copies differ. Change a copied file in every service that has it, or move it to the package.

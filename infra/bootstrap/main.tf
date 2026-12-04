@@ -5,7 +5,7 @@ locals {
   ]))
 
   apis = [
-    "iam", "iamcredentials", "sts", "cloudresourcemanager", "serviceusage", "storage",
+    "iam", "iamcredentials", "sts", "cloudresourcemanager", "serviceusage", "storage", "billingbudgets",
   ]
 
   # What the other stacks create: network, GKE, functions, gateway, Firestore, IAM.
@@ -30,6 +30,10 @@ locals {
     "roles/iam.serviceAccountAdmin",
     "roles/iam.serviceAccountUser",
     "roles/resourcemanager.projectIamAdmin",
+    "roles/logging.configWriter",                 # trace record bucket, sink, exclusion and metric (serverless/functions/logging.tf)
+    "roles/monitoring.dashboardEditor",           # dashboards (serverless/functions/dashboards.tf, gke/monitoring.tf)
+    "roles/monitoring.alertPolicyEditor",         # alert policies (serverless/functions/alerts.tf, gke/monitoring.tf)
+    "roles/monitoring.notificationChannelEditor", # the Discord alert channel (serverless/functions/alerts.tf)
   ]
 }
 
@@ -63,6 +67,27 @@ resource "google_service_account" "deployer" {
   display_name = "Terraform deployer (GitHub Actions)"
 
   depends_on = [google_project_service.api]
+}
+
+# Shared saved queries (serverless/functions/logging.tf): among the predefined logging roles, only logging.admin can share them.
+resource "google_project_iam_custom_role" "saved_queries" {
+  role_id     = "pixelwarSavedQueryWriter"
+  title       = "Pixelwar shared saved query writer"
+  description = "Create, update and delete shared Cloud Logging saved queries"
+  permissions = [
+    "logging.queries.share",
+    "logging.queries.getShared",
+    "logging.queries.listShared",
+    "logging.queries.updateShared",
+    "logging.queries.deleteShared",
+    "logging.queries.usePrivate",
+  ]
+}
+
+resource "google_project_iam_member" "deployer_saved_queries" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.saved_queries.id
+  member  = google_service_account.deployer.member
 }
 
 resource "google_project_iam_member" "deployer" {

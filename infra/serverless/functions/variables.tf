@@ -26,12 +26,13 @@ variable "discord_client_id" {
 }
 
 variable "app_url" {
-  description = "Website URL web-auth redirects back to."
+  description = "Website URL web-auth redirects back to. Empty: the Firebase Hosting default site (https://<project_id>.web.app)."
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^(https://|http://(localhost|127\\.0\\.0\\.1)[:/])", var.app_url))
-    error_message = "Set the APP_URL GitHub variable to an https URL, or http://localhost (TF_VAR_app_url)."
+    condition     = var.app_url == "" || can(regex("^(https://|http://(localhost|127\\.0\\.0\\.1)[:/])", var.app_url))
+    error_message = "APP_URL must be empty, an https URL, or http://localhost (TF_VAR_app_url)."
   }
 }
 
@@ -99,6 +100,24 @@ variable "discord_bot_token" {
     condition     = length(var.discord_bot_token) > 0
     error_message = "Set the DISCORD_BOT_TOKEN GitHub secret (TF_VAR_discord_bot_token)."
   }
+}
+
+variable "discord_alert_webhook" {
+  description = "Discord webhook URL of the channel that receives the monitoring alerts."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = length(var.discord_alert_webhook) > 0
+    error_message = "Set the DISCORD_ALERT_WEBHOOK GitHub secret (TF_VAR_discord_alert_webhook)."
+  }
+}
+
+variable "runner_metrics" {
+  description = "ARC's runner metrics (gha_*) reach Managed Prometheus (infra/runners applied): creates the alerts on them, which the API refuses before the metrics exist."
+  type        = bool
+  default     = false
 }
 
 variable "secrets_version" {

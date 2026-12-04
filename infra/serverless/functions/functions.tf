@@ -7,12 +7,14 @@ locals {
     discord-oauth-client-secret = var.discord_oauth_client_secret
     discord-snapshot-webhook    = var.discord_snapshot_webhook
     discord-bot-token           = var.discord_bot_token
+    discord-alert-webhook       = var.discord_alert_webhook
   }
 
   secret_env = {
     discord-proxy     = { DISCORD_PUBLIC_KEY = "discord-public-key" }
     web-auth          = { DISCORD_CLIENT_SECRET = "discord-oauth-client-secret" }
     snapshot-notifier = { SNAPSHOT_WEBHOOK_URL = "discord-snapshot-webhook" }
+    alert-notifier    = { ALERT_WEBHOOK_URL = "discord-alert-webhook" }
   }
 
   admins = {
@@ -21,15 +23,18 @@ locals {
   }
 
   # Static on purpose: the names feed the gateway, whose config must not read anything that reads the gateway host.
+  # max_instances caps the bill: past it, HTTP callers get a 429 and Pub/Sub retries later, so the queue buffers.
+  # min_instances = 1 on discord-proxy only: a cold start takes about 3 s, Discord's deadline for the first answer.
   function_specs = {
-    discord-proxy     = { entry_point = "discordProxy", memory = "256Mi", timeout = 10 }
-    web-proxy         = { entry_point = "webProxy", memory = "256Mi", timeout = 15 }
-    web-auth          = { entry_point = "webAuth", memory = "256Mi", timeout = 15 }
-    draw-pixel        = { entry_point = "drawPixel", memory = "256Mi", timeout = 60 }
-    admin-cmd         = { entry_point = "adminCmd", memory = "256Mi", timeout = 540 }
-    get-canvas        = { entry_point = "getCanvas", memory = "1Gi", timeout = 300 }
-    snapshot-worker   = { entry_point = "snapshotWorker", memory = "1Gi", timeout = 540 }
-    snapshot-notifier = { entry_point = "snapshotNotifier", memory = "256Mi", timeout = 60 }
+    discord-proxy     = { entry_point = "discordProxy", memory = "256Mi", timeout = 10, max_instances = 10, min_instances = 1 }
+    web-proxy         = { entry_point = "webProxy", memory = "256Mi", timeout = 15, max_instances = 10, min_instances = 0 }
+    web-auth          = { entry_point = "webAuth", memory = "256Mi", timeout = 15, max_instances = 3, min_instances = 0 }
+    draw-pixel        = { entry_point = "drawPixel", memory = "256Mi", timeout = 60, max_instances = 20, min_instances = 0 }
+    admin-cmd         = { entry_point = "adminCmd", memory = "256Mi", timeout = 540, max_instances = 2, min_instances = 0 }
+    get-canvas        = { entry_point = "getCanvas", memory = "1Gi", timeout = 300, max_instances = 3, min_instances = 0 }
+    snapshot-worker   = { entry_point = "snapshotWorker", memory = "1Gi", timeout = 540, max_instances = 2, min_instances = 0 }
+    snapshot-notifier = { entry_point = "snapshotNotifier", memory = "256Mi", timeout = 60, max_instances = 3, min_instances = 0 }
+    alert-notifier    = { entry_point = "alertNotifier", memory = "256Mi", timeout = 60, max_instances = 2, min_instances = 0 }
   }
 
   function_env = {
@@ -42,7 +47,7 @@ locals {
     web-auth = {
       DISCORD_CLIENT_ID  = var.discord_client_id
       OAUTH_REDIRECT_URI = "https://${google_api_gateway_gateway.gateway.default_hostname}/api/auth/callback"
-      APP_URL            = var.app_url
+      APP_URL            = local.app_url
     }
     admin-cmd         = local.admins
     get-canvas        = { SNAPSHOT_BUCKET = google_storage_bucket.snapshots.name }
@@ -55,10 +60,21 @@ locals {
   }
 }
 
+# Each zip must also carry app/functions/shared, which lives outside the function folder.
+data "external" "staged_source" {
+  for_each = local.function_specs
+  program  = ["python3", "${path.module}/stage_function.py"]
+  query = {
+    source = abspath("${path.module}/../../../app/functions/bot/${each.key}")
+    shared = abspath("${path.module}/../../../app/functions/shared")
+    out    = abspath("${path.module}/.build/functions/${each.key}")
+  }
+}
+
 data "archive_file" "source" {
   for_each    = local.function_specs
   type        = "zip"
-  source_dir  = "${path.module}/../../../app/functions/bot/${each.key}"
+  source_dir  = data.external.staged_source[each.key].result.dir
   output_path = "${path.module}/.build/${each.key}.zip"
   excludes    = ["node_modules", "*.test.js", "fake-firestore.js", "local.js", "Dockerfile", ".dockerignore", "register-commands.js"]
 }
@@ -95,6 +111,8 @@ resource "google_cloudfunctions2_function" "fn" {
   service_config {
     available_memory      = each.value.memory
     timeout_seconds       = each.value.timeout
+    max_instance_count    = each.value.max_instances
+    min_instance_count    = each.value.min_instances
     service_account_email = google_service_account.function[each.key].email
     ingress_settings      = "ALLOW_ALL"
 

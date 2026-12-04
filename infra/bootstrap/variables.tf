@@ -58,3 +58,20 @@ variable "deployer_account_id" {
   type        = string
   default     = "terraform-deployer"
 }
+
+variable "budget_amount" {
+  description = "Monthly budget of the project, in the billing account's currency, before credits. null creates no budget."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.budget_amount == null || try(var.budget_amount > 0 && floor(var.budget_amount) == var.budget_amount, false)
+    error_message = "Use a whole amount above 0, or null."
+  }
+}
+
+variable "budget_thresholds" {
+  description = "Fractions of budget_amount, of actual spend, that send an alert. A forecast reaching the full amount always does."
+  type        = list(number)
+  default     = [0.5, 0.9, 1.0]
+}

@@ -1,4 +1,4 @@
-const { startTracing, flushTraces } = require("./tracing");
+const { startTracing, flushTraces } = require("@pixelwar/shared/tracing");
 
 startTracing({ service: "draw-pixel" });
 
@@ -10,10 +10,12 @@ const { createRateLimits } = require("./limits");
 const { createPixelStore } = require("./pixels");
 const { createDiscordClient } = require("./discord");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const db = new Firestore();
 
 const handle = createWorker({
+  recordTrace: createTraceRecorder({ service: "draw-pixel" }),
   handlers: createHandlers({
     limits: createRateLimits({ db }),
     pixels: createPixelStore({ db }),

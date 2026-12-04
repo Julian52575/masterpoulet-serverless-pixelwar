@@ -2,14 +2,7 @@
 
 [Guide principal](../README.md) · [Cluster GKE](../gke/README.md)
 
-**État du 4 décembre 2026 :** DEV contient ses 5 ressources gérées, plan sans
-changement. PROD a été supprimé (VPC/subnet/Router/NAT, state vide) ; son plan
-propose 5 créations dont l'adoption de l'API Compute. Aucun apply effectué.
-Voir le [rapport](../gke/VALIDATION-2026-12-04.md) et la
-[procédure opérateur](../gke/MIGRATION.md#10-prod--lecture-seule-tant-que-les-ressources-sont-absentes).
-Les états datés d'octobre/novembre ci-dessous sont historiques.
-
-Cette stack prépare le réseau utilisé par GKE. Elle gère **cinq ressources**
+Cette stack prépare le réseau utilisé par GKE. Elle gère **quatre ressources**
 par environnement, pas de VM ni de cluster. Le même code utilise dev.tfvars ou
 prod.tfvars ; le provider cible explicitement var.project_id.
 
@@ -17,17 +10,36 @@ prod.tfvars ; le provider cible explicitement var.project_id.
 
 | Adresse Terraform | Fichier | Rôle |
 | --- | --- | --- |
-| google_project_service.compute | apis.tf | API Compute, disable_on_destroy=false. |
 | google_compute_network.vpc | main.tf | VPC global en mode custom, sans subnets automatiques, routage dynamique REGIONAL. |
 | google_compute_subnetwork.subnet | main.tf | Subnet régional avec plage primaire, plages secondaires et Private Google Access. |
 | google_compute_router.router | router.tf | Cloud Router régional attaché au VPC. |
 | google_compute_router_nat.nat | nat.tf | Public NAT configuré sur ce Router, pour le seul subnet sélectionné. |
 
 Le réseau GCP default, ses subnets et ses règles ne sont pas pris en charge par
-cette stack. Les projets, buckets, IAM, autres activations API, pare-feu, clusters et
+cette stack. Les projets, buckets, IAM, activations API, pare-feu, clusters et
 load balancers ne sont pas créés ici. GKE peut créer ses propres ressources
 techniques lors de son déploiement ; elles n'apparaissent pas comme ressources
 autonomes dans le code foundation.
+
+### Schéma
+
+```mermaid
+flowchart TB
+  API[compute.googleapis.com]
+  subgraph VPC["VPC (custom subnets, REGIONAL routing)"]
+    Sub["Subnet: primary CIDR<br/>Private Google Access on"]
+    Pods[/"secondary range: subnet-pods"/]
+    Svc[/"secondary range: subnet-services"/]
+    Sub --- Pods
+    Sub --- Svc
+  end
+  Router[Cloud Router]
+  NAT["Cloud NAT<br/>AUTO_ONLY IPs, all ranges of the subnet"]
+  Internet((Internet))
+  API --> VPC
+  VPC --> Router --> NAT
+  Sub -- "egress for private nodes" --> NAT --> Internet
+```
 
 ### VPC, subnet et plages IP
 
@@ -208,8 +220,8 @@ proposés et blocages anciens ne remplacent pas les backends actuellement versio
 ## Suppression et coûts
 
 **Supprimer GKE et vérifier tous les autres consommateurs avant foundation.**
-Un destroy foundation vise les quatre ressources réseau et l'API Compute
-(qui reste activée grâce à disable_on_destroy=false), y compris NAT : les machines privées restantes perdraient leur accès sortant. GCP peut
+Un destroy foundation vise les quatre ressources réseau de son state, y compris
+NAT : les machines privées restantes perdraient leur accès sortant. GCP peut
 refuser la suppression de subnets/VPC encore utilisés ; ce refus est un signal
 à traiter, pas une raison de forcer la suppression. Les buckets sont hors de
 cette stack et doivent être conservés.

@@ -27,7 +27,6 @@ describe("parseOptions", () => {
     const options = parseOptions(URL_ARGS, ENV);
     assert.equal(options.url, "https://gateway.example/api");
     assert.deepEqual(options.tokens, ["token-a", "token-b"]);
-    assert.equal(options.route, "pixel");
     assert.equal(options.requests, 200);
     assert.equal(options.concurrency, 20);
     assert.equal(options.rate, 0);
@@ -35,12 +34,12 @@ describe("parseOptions", () => {
 
   test("reads every option", () => {
     const options = parseOptions(
-      [...URL_ARGS, "--requests", "50", "--concurrency", "5", "--rate", "10", "--route", "brush", "--size", "8", "--x", "100", "--y", "200", "--width", "64", "--timeout", "3"],
+      [...URL_ARGS, "--requests", "50", "--concurrency", "5", "--rate", "10", "--x", "100", "--y", "200", "--width", "64", "--timeout", "3"],
       ENV
     );
     assert.deepEqual(
       { ...options, tokens: undefined, url: undefined },
-      { tokens: undefined, url: undefined, route: "brush", requests: 50, concurrency: 5, rate: 10, size: 8, x: 100, y: 200, width: 64, timeout: 3 }
+      { tokens: undefined, url: undefined, requests: 50, concurrency: 5, rate: 10, x: 100, y: 200, width: 64, timeout: 3 }
     );
   });
 
@@ -57,8 +56,7 @@ describe("parseOptions", () => {
     ["unknown option", [...URL_ARGS, "--token", "x"], ENV, /unknown option/],
     ["missing value", [...URL_ARGS, "--requests"], ENV, /needs a value/],
     ["stray argument", [...URL_ARGS, "50"], ENV, /unexpected argument/],
-    ["bad route", [...URL_ARGS, "--route", "line"], ENV, /pixel or brush/],
-    ["brush too big", [...URL_ARGS, "--size", "17"], ENV, /--size/],
+    ["the removed brush route", [...URL_ARGS, "--route", "brush"], ENV, /unknown option/],
     ["zero requests", [...URL_ARGS, "--requests", "0"], ENV, /--requests/],
     ["decimal concurrency", [...URL_ARGS, "--concurrency", "1.5"], ENV, /--concurrency/],
     ["zone outside the grid", [...URL_ARGS, "--x", "9990", "--width", "20"], ENV, /--width/]
@@ -84,19 +82,11 @@ describe("planDraw", () => {
       assert.ok(draw.body.x >= 100 && draw.body.x < 110);
       assert.ok(draw.body.y >= 200 && draw.body.y < 210);
       assert.match(draw.body.color, /^#[0-9a-f]{6}$/);
-      assert.equal(draw.body.size, undefined);
     }
   });
 
   test("spreads the draws over the users in turn", () => {
     assert.deepEqual([0, 1, 2, 3].map((i) => planDraw(i, options).token), ["token-a", "token-b", "token-a", "token-b"]);
-  });
-
-  test("sends the brush size on the brush route", () => {
-    const brush = parseOptions([...URL_ARGS, "--route", "brush", "--size", "8"], ENV);
-    const draw = planDraw(0, brush);
-    assert.equal(draw.url, "https://gateway.example/api/brush");
-    assert.equal(draw.body.size, 8);
   });
 });
 

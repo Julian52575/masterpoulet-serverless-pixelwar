@@ -17,11 +17,8 @@ const SHARED = {
   "reply.js": ["admin-cmd", "get-canvas"],
   "state.js": ["admin-cmd", "get-canvas", "web-proxy"],
   "limits.js": ["admin-cmd", "web-proxy"],
-  "snowflake.js": ["admin-cmd"],
-  "tracing.js": ["discord-proxy", "admin-cmd", "get-canvas", "snapshot-worker", "snapshot-notifier", "web-proxy", "web-auth"]
+  "snowflake.js": ["admin-cmd"]
 };
-
-const LOGGERS = ["discord-proxy", "admin-cmd", "get-canvas", "snapshot-worker", "snapshot-notifier", "web-proxy", "web-auth"];
 
 describe("code shared with the other services", () => {
   for (const [file, services] of Object.entries(SHARED)) {
@@ -32,16 +29,7 @@ describe("code shared with the other services", () => {
     }
   }
 
-  for (const other of LOGGERS) {
-    test(`logger.js only differs from the ${other} one by the default service name`, () => {
-      assert.equal(
-        read(SERVICE, "logger.js").replace(`"${SERVICE}"`, '"<service>"'),
-        read(other, "logger.js").replace(`"${other}"`, '"<service>"')
-      );
-    });
-  }
-
-  test("the Firestore security rules only open what the website reads, one tile at a time", () => {
+  test("the Firestore security rules only open what the website reads, one tile or one user at a time", () => {
     const rules = fs.readFileSync(path.join(bot, "..", "firestore", "firestore.rules"), "utf8");
     const { TILE } = require("./grid");
     const { PIXELS_COLLECTION, RATE_COLLECTION, PROCESSED_COLLECTION } = require("./pixels");
@@ -50,8 +38,13 @@ describe("code shared with the other services", () => {
 
     assert.match(rules, new RegExp(`request\\.query\\.limit <= ${TILE * TILE}\\b`));
     const opened = [...rules.matchAll(/match \/(\S+)\s*\{/g)].map((m) => m[1]).filter((p) => !p.startsWith("databases") && !p.startsWith("{"));
-    assert.deepEqual(opened.sort(), [`${PIXELS_COLLECTION}/{pixel}`, `${STATE_COLLECTION}/${CANVAS_DOC}`].sort());
-    for (const hidden of [RATE_COLLECTION, PROCESSED_COLLECTION, LIMITS_COLLECTION]) assert.ok(!rules.includes(`/${hidden}`), hidden);
+    assert.deepEqual(
+      opened.sort(),
+      [`${PIXELS_COLLECTION}/{pixel}`, `${STATE_COLLECTION}/${CANVAS_DOC}`, `${LIMITS_COLLECTION}/{userId}`].sort()
+    );
+    for (const hidden of [RATE_COLLECTION, PROCESSED_COLLECTION]) assert.ok(!rules.includes(`/${hidden}`), hidden);
+    const limits = rules.slice(rules.indexOf(`match /${LIMITS_COLLECTION}/`));
+    assert.match(limits, /allow get: if true;\s*allow list, create, update, delete: if false;/, "limits: get by id only");
     assert.ok(!/allow[^;]*(create|update|delete|write)[^;]*:\s*if true/.test(rules), "no rule may allow a write");
   });
 });

@@ -1,6 +1,7 @@
 const { parsePushMessage, InvalidMessageError } = require("./envelope");
 const { log } = require("./logger");
-const { inSpan, recordStatus, SpanKind } = require("./tracing");
+const { inSpan, recordStatus, SpanKind } = require("@pixelwar/shared/tracing");
+const { requestIdOf, failureReason } = require("@pixelwar/shared/trace-record");
 
 const ACK = 204;
 const REJECT = 400;
@@ -8,7 +9,7 @@ const RETRY = 500;
 
 const REFUSED = "⛔ This command is for administrators only.";
 
-function createWorker({ handlers, authorizer, discord }) {
+function createWorker({ handlers, authorizer, discord, recordTrace = async () => {} }) {
   async function refuse(event, fields) {
     log.warn("admin command refused", fields);
     try {
@@ -19,31 +20,32 @@ function createWorker({ handlers, authorizer, discord }) {
         error: error.message,
         status: error.status
       });
-      if (error.retryable) return { statusCode: RETRY };
+      if (error.retryable) return { statusCode: RETRY, outcome: { ok: false, reason: "unauthorized" } };
     }
-    return { statusCode: ACK };
+    return { statusCode: ACK, outcome: { ok: false, reason: "unauthorized" } };
   }
 
   async function processEvent(event, fields) {
     if (!Object.hasOwn(handlers, event.type)) {
       log.warn("unsupported command type", fields);
-      return { statusCode: REJECT };
+      return { statusCode: REJECT, outcome: { ok: false, reason: "invalid_request" } };
     }
 
     if (!authorizer.isAdmin(event)) return refuse(event, fields);
 
     log.info("command received", fields);
     const started = Date.now();
+    let refusal;
 
     try {
-      await handlers[event.type](event);
+      refusal = await handlers[event.type](event);
     } catch (error) {
       log.error("command failed", { ...fields, error: error.message, duration_ms: Date.now() - started });
-      return { statusCode: RETRY };
+      return { statusCode: RETRY, outcome: { ok: false, reason: failureReason(error) } };
     }
 
     log.info("command processed", { ...fields, duration_ms: Date.now() - started });
-    return { statusCode: ACK };
+    return { statusCode: ACK, outcome: refusal?.reason ? { ok: false, reason: refusal.reason } : { ok: true } };
   }
 
   return async function handle(rawBody) {
@@ -68,9 +70,10 @@ function createWorker({ handlers, authorizer, discord }) {
 
     const name = `admin-cmd ${Object.hasOwn(handlers, event.type) ? event.type : "unknown"}`;
     return inSpan(name, { kind: SpanKind.CONSUMER, parent: attributes, attributes: fields }, async (span) => {
-      const result = await processEvent(event, fields);
-      recordStatus(span, result.statusCode);
-      return result;
+      const { statusCode, outcome } = await processEvent(event, fields);
+      recordStatus(span, statusCode);
+      await recordTrace(requestIdOf(event), { outcome });
+      return { statusCode };
     });
   };
 }

@@ -3,7 +3,7 @@ locals {
     "cloudfunctions", "run", "cloudbuild", "artifactregistry", "eventarc",
     "pubsub", "firestore", "storage", "secretmanager", "cloudscheduler",
     "apigateway", "servicemanagement", "servicecontrol", "iamcredentials",
-    "firebase", "firebaserules", "logging", "cloudtrace", "telemetry",
+    "firebase", "firebaserules", "logging", "monitoring", "cloudtrace", "telemetry",
   ]
 }
 
@@ -28,4 +28,9 @@ resource "google_storage_bucket" "gcf_sources" {
   uniform_bucket_level_access = true
   force_destroy               = true
   depends_on                  = [google_project_service.api]
+
+  # Cloud Functions adds its own CORS and "keep 3 versions" cleanup rule: without this every apply strips them.
+  lifecycle {
+    ignore_changes = [cors, lifecycle_rule]
+  }
 }

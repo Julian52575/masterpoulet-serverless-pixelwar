@@ -1,4 +1,4 @@
-const { startTracing, flushTraces } = require("./tracing");
+const { startTracing, flushTraces } = require("@pixelwar/shared/tracing");
 
 startTracing({ service: "admin-cmd" });
 
@@ -13,6 +13,7 @@ const { createAuthorizer } = require("./authz");
 const { createDiscordClient } = require("./discord");
 const { loadConfig } = require("./config");
 const { log } = require("./logger");
+const { createTraceRecorder } = require("@pixelwar/shared/trace-record");
 
 const config = loadConfig();
 if (config.problems.length > 0) {
@@ -25,6 +26,7 @@ const db = new Firestore();
 const discord = createDiscordClient();
 
 const handle = createWorker({
+  recordTrace: createTraceRecorder({ service: "admin-cmd" }),
   handlers: createHandlers({
     state: createCanvasState({ db }),
     limits: createRateLimits({ db }),

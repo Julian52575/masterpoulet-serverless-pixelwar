@@ -1,8 +1,8 @@
 const { test, describe, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { InMemorySpanExporter } = require("@opentelemetry/sdk-trace-base");
+const { InMemorySpanExporter } = require("@pixelwar/shared/testing");
 const { createPublisher } = require("./publisher");
-const { startTracing, flushTraces, inSpan, SpanKind } = require("./tracing");
+const { startTracing, flushTraces, inSpan, SpanKind } = require("@pixelwar/shared/tracing");
 
 const ENV = { DRAW_TOPIC: "draw-pixel", COMMANDS_TOPIC: "commands", SNAPSHOT_TOPIC: "snapshot" };
 const NOW = new Date("2026-11-12T10:00:00.000Z");

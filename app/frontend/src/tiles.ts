@@ -1,4 +1,4 @@
-export type Pixel = { x: number; y: number; color: string; author: string; updatedAt?: string }
+export type Pixel = { x: number; y: number; color: string; author: string; authorId?: string; updatedAt?: string }
 export type View = { x: number; y: number; scale: number }
 
 type Tile = {
@@ -20,7 +20,7 @@ export class TileCache {
   constructor(
     readonly tileSize: number,
     readonly gridSize: number,
-    private readonly maxTiles = 200,
+    readonly maxTiles = 200,
   ) {}
 
   has(tx: number, ty: number) {
@@ -33,7 +33,7 @@ export class TileCache {
     canvas.width = this.tileSize
     canvas.height = this.tileSize
     const tile = { canvas, ctx: canvas.getContext('2d'), meta: new Map(), gen: this.gen, seen: this.clock }
-    this.blank(tx, ty, tile)
+    this.blank(tile)
     this.tiles.set(`${tx},${ty}`, tile)
     return this.gen
   }
@@ -65,11 +65,10 @@ export class TileCache {
   // In-flight tile fetches started before the clear are discarded by the generation bump.
   clear() {
     this.gen++
-    for (const [key, tile] of this.tiles) {
-      const [tx, ty] = key.split(',').map(Number)
+    for (const tile of this.tiles.values()) {
       tile.meta.clear()
       tile.gen = this.gen
-      this.blank(tx, ty, tile)
+      this.blank(tile)
     }
   }
 
@@ -102,16 +101,26 @@ export class TileCache {
     return out
   }
 
-  draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number) {
+  // Tiles only hold painted pixels: `transparent` leaves never-painted ones showing the page behind.
+  draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, { transparent = false } = {}) {
     this.clock++
     const s = view.scale
     ctx.clearRect(0, 0, width, height)
-    // The grid is a white sheet with a soft shadow so its edges stand out from the page.
+    const edge = this.gridSize * s
     ctx.save()
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'
-    ctx.shadowBlur = 24
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(-view.x * s, -view.y * s, this.gridSize * s, this.gridSize * s)
+    if (transparent) {
+      // Without the sheet, a dashed frame is what still shows where the grid ends.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
+      ctx.lineWidth = 1
+      ctx.setLineDash?.([6, 4])
+      ctx.strokeRect(-view.x * s - 0.5, -view.y * s - 0.5, edge + 1, edge + 1)
+    } else {
+      // The grid is a white sheet with a soft shadow so its edges stand out from the page.
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'
+      ctx.shadowBlur = 24
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(-view.x * s, -view.y * s, edge, edge)
+    }
     ctx.restore()
     ctx.imageSmoothingEnabled = false
     const t = this.tileSize
@@ -143,12 +152,79 @@ export class TileCache {
     tile.ctx.fillRect(p.x % this.tileSize, p.y % this.tileSize, 1, 1)
   }
 
-  // The last row/column of tiles overhangs the grid; only the in-grid part is white.
-  private blank(tx: number, ty: number, tile: Tile) {
-    if (!tile.ctx) return
-    const t = this.tileSize
-    tile.ctx.clearRect(0, 0, t, t)
-    tile.ctx.fillStyle = '#ffffff'
-    tile.ctx.fillRect(0, 0, Math.min(t, this.gridSize - tx * t), Math.min(t, this.gridSize - ty * t))
+  // Left clear: draw() puts the white sheet under the tiles unless unpainted pixels are transparent.
+  private blank(tile: Tile) {
+    tile.ctx?.clearRect(0, 0, this.tileSize, this.tileSize)
   }
+}
+
+// Below this zoom the lines would cover more of the screen than the pixels do.
+export const GRID_MIN_SCALE = 4
+
+export type GridLines = { stepX?: number; stepY?: number; lineWidth?: number; minScale?: number }
+
+// Black lines every `step` pixels (1 = between pixels, like table cells); only the on-screen part is stroked.
+export function drawGridLines(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  width: number,
+  height: number,
+  gridSize: number,
+  { stepX = 1, stepY = 1, lineWidth = 1, minScale = GRID_MIN_SCALE }: GridLines = {},
+) {
+  const s = view.scale
+  if (s < minScale) return
+  const vx0 = Math.max(0, view.x)
+  const vy0 = Math.max(0, view.y)
+  const vx1 = Math.min(gridSize, view.x + width / s)
+  const vy1 = Math.min(gridSize, view.y + height / s)
+  if (vx0 >= vx1 || vy0 >= vy1) return
+  // Lines span the visible grid; their positions snap to the step, plus the grid's far edge.
+  const y0 = Math.floor(vy0)
+  const y1 = Math.ceil(vy1)
+  const x0 = Math.floor(vx0)
+  const x1 = Math.ceil(vx1)
+  const lines = (lo: number, hi: number, step: number) => {
+    const out: number[] = []
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v)
+    if (hi === gridSize && out[out.length - 1] !== gridSize) out.push(gridSize)
+    return out
+  }
+  // Odd widths need a half-pixel offset to stay crisp instead of blurred over two device pixels.
+  const off = lineWidth % 2 ? 0.5 : 0
+  const sx = (x: number) => Math.round((x - view.x) * s) + off
+  const sy = (y: number) => Math.round((y - view.y) * s) + off
+  ctx.save()
+  ctx.strokeStyle = '#000000'
+  ctx.lineWidth = lineWidth
+  ctx.beginPath()
+  for (const x of lines(vx0, x1, stepX)) {
+    ctx.moveTo(sx(x), sy(y0))
+    ctx.lineTo(sx(x), sy(y1))
+  }
+  for (const y of lines(vy0, y1, stepY)) {
+    ctx.moveTo(sx(x0), sy(y))
+    ctx.lineTo(sx(x1), sy(y))
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+// Translucent cells over the canvas, e.g. the brush preview under the cursor.
+// `color` is either one color for all cells or one per cell.
+export function fillCells(ctx: CanvasRenderingContext2D, view: View, cells: [number, number][], color: string | string[], alpha: number) {
+  const s = view.scale
+  ctx.save()
+  ctx.globalAlpha = alpha
+  if (typeof color === 'string') ctx.fillStyle = color
+  // Big brushes reach far off screen; skipping those cells keeps each frame cheap.
+  const { width, height } = ctx.canvas ?? { width: Infinity, height: Infinity }
+  cells.forEach(([x, y], i) => {
+    const px = (x - view.x) * s
+    const py = (y - view.y) * s
+    if (px + s < 0 || py + s < 0 || px > width || py > height) return
+    if (typeof color !== 'string') ctx.fillStyle = color[i]
+    ctx.fillRect(px, py, s, s)
+  })
+  ctx.restore()
 }

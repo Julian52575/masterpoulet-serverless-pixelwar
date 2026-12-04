@@ -8,13 +8,6 @@ Known incidents with their cause and fix. Rules for adding entries are in [CONTR
 
 **Occurrences:** 2026-10-23, 15:51 Paris time (13:51 UTC).
 
-On 2026-11-20, the node-pool audit found the same missing Router/NAT symptom
-in PROD; DEV was present and its foundation plan had no changes. The PROD
-foundation plan proposes two creations, with the existing VPC/subnet and
-secondary ranges preserved. The deletion cause for this occurrence was not
-established. No apply was performed; restore the reviewed foundation plan only
-after approval and verify GitHub/GHCR egress before testing private PROD runners.
-
 **Cause:** the Terraform Deploy workflow applied an older Terraform configuration. A push to the `terraform-deployment-test` branch (commit `e23d1d5`, run [39964607195](https://github.com/Julian52575/serverless-pixelwar/actions/runs/39964607195)) triggered a deploy. That branch didn't contain `router.tf` and `nat.tf` (added in `3c3948f`). Terraform found both resources in the shared state but not in the config, and `terraform apply -auto-approve` destroyed them. The same run also applied to prod.
 
 **Solution:**
@@ -24,36 +17,9 @@ after approval and verify GitHub/GHCR egress before testing private PROD runners
 
 **Prevention:** the deploy workflow now fails an apply whose plan deletes or replaces resources, unless the run's `allow_destroy` input is ticked. Before ticking it, check the "Resources to delete or replace" list in the job summary.
 
-**Related occurrence, 2026-12-04:** the node-pool branch's first plan would
-delete `helm_release.arc_metrics`, disable deployed observability and revert
-the frontend runner disk fix. Same underlying risk: the shared state was newer
-than main and the optimization branch. The team's `ci/gke-deploy` branch had
-already deployed those resources. Preserve the existing metrics address/chart,
-ARC endpoints, monitoring/logging and runner storage 2Gi/6Gi, then replan.
-The corrected DEV plans have no deletions. The three new observability pods
-also invalidate the old e2-small budget: the user approved e2-medium; measured
-ARC CPU peaks support 25m requests with existing limits retained. Validate real
-capacity before reducing workers to zero; see the
-[dated audit](../infra/gke/VALIDATION-2026-12-04.md) and
-[migration](../infra/gke/MIGRATION.md).
-
-**Distinct PROD state on 2026-12-04:** successful inventories and audit logs show
-that the cluster and VPC were deleted earlier that day. Foundation/GKE/runners
-states are empty, foundation proposes five creations, and complete GKE/runners
-plans fail because dependencies are absent. This is no longer the November
-Router/NAT-only incident or a stale kubeconfig. Stop the migration and coordinate
-a separate reconstruction decision. Do not invent data sources, restore an old
-state, reapply bootstrap/WIF or use a November plan. No apply or destroy was run
-for this diagnosis.
-
 ## ARC scale set label rejected by actionlint
 
-The 2026-11-20 audit found deployed scale sets named masterpoulet-dev-gke and
-masterpoulet-prod-gke, while the smoke test still requested the historical
-masterpoulet-gke-runners label. The manual smoke test now selects the existing
-DEV/PROD labels; Terraform preserves the deployed Helm release names.
-
-**Error:** actionlint reports `label "masterpoulet-gke-runners" is unknown`, even
+**Error:** actionlint reports `label "masterpoulet-dev-gke" is unknown`, even
 though the ARC smoke test succeeds on GKE.
 
 **Occurrence:** 2026-10-30, integration of `feat/serverless-deployment` into
@@ -62,40 +28,8 @@ though the ARC smoke test succeeds on GKE.
 **Cause:** custom runner scale set names are not built-in GitHub-hosted labels.
 
 **Solution:** list the exact scale set name in `self-hosted-runner.labels` in
-`.github/actionlint.yaml`. Keep `runs-on: masterpoulet-gke-runners` in the workflow.
+`.github/actionlint.yaml`. Keep `runs-on: masterpoulet-dev-gke` in the workflow.
 Do not suppress the label check or replace it with a GitHub-hosted runner.
-
-## Stale GKE kubeconfig reports releases missing
-
-**Error:** kubectl returns NotFound and a Helm Terraform plan proposes creating
-releases that are visible on the current cluster through a fresh kubeconfig.
-
-**Occurrence:** 2026-11-20, read-only GKE node-pool audit.
-
-**Cause:** the old local kubeconfig referenced an obsolete cluster endpoint.
-The Helm provider explicitly sets config_path, so KUBECONFIG alone did not
-select the fresh file.
-
-**Solution:** refresh credentials with the explicit project, zone, cluster and
---dns-endpoint. Pass an alternate file through kubeconfig_path as well. Replan;
-do not apply a false recreation plan. Fresh DEV/PROD plans updated both existing
-releases in place, without replacement.
-
-## Concurrent Helm plans fail to rename a cached chart on Windows
-
-**Error:** a Terraform Helm plan reports Error locating chart and Access is
-denied while renaming gha-runner-scale-set-controller-0.15.0.tgz in the shared
-temporary Helm repository cache.
-
-**Occurrence:** 2026-11-20, concurrent DEV/PROD e2-small planning.
-
-**Cause:** both Helm providers downloaded the same chart into the same Windows
-cache concurrently. The affected plan was incomplete and was not used.
-
-**Solution:** rerun with a distinct HELM_REPOSITORY_CACHE per environment, or
-serialize the plans. The isolated DEV plan then completed with one DNS data
-adoption, two Helm updates and no destruction. Do not change chart versions,
-credentials or infrastructure to fix this local cache collision.
 
 ## Prisma.sql missing after a fresh npm install
 
@@ -163,3 +97,44 @@ main's read-only Python inspector. Restore the ARC actionlint label and combine
 both troubleshooting histories. Verify all PR signatures and compare the final
 Terraform, GKE and ARC files against the backup before a push with an explicit
 force-with-lease expectation. Never apply or destroy infrastructure for a rebase.
+
+## Stale Terraform lock from a cancelled CI run
+
+**Error:** the CI job `terraform (infra/serverless/functions, dev)` fails on every run with `Error acquiring the state lock` and `Error 412: At least one of the pre-conditions you specified did not hold`. The lock info shows `Operation: OperationTypePlan` and a GitHub-hosted runner (`runner@runnervm…`) as `Who`, although no workflow is running.
+
+**Occurrence:** 2026-11-28, lock `1795872009120873` on `gs://masterpoulet_bucket/functions/dev/default.tflock`, created 13:20:08 UTC by `runnervm3lb7s`.
+
+**Cause:** `ci.yml` cancels a pull request's running CI when a newer commit is pushed (`cancel-in-progress`). A push at 13:20:10 cancelled run [46148964168](https://github.com/Julian52575/masterpoulet-serverless-pixelwar/actions/runs/46148964168) two seconds after its `terraform plan` took the lock. The runner was stopped before Terraform could release it, and every later plan waited 60 s, then failed.
+
+**Solution:**
+
+1. Check that no workflow is running (`gh run list`), and that the lock's `Created` time matches a cancelled run.
+2. Unlock, using the ID from the error message: `terraform -chdir=infra/serverless/functions init -backend-config=backends/dev.hcl`, then `terraform force-unlock <ID>`. Discard the `.terraform.lock.hcl` changes `init` makes locally.
+3. Re-run the failed job.
+
+**Prevention:** the CI plans now run with `-lock=false`: a pull request plan never writes state, so it needs no lock and cannot leave one. Deploys (`terraform-root.yml`) still lock, because they apply.
+
+## Website quota differs from Discord
+
+**Error:** after `/admin ratelimit <user> 2000` (then `4000`) in Discord, which answered that the user "can now draw 4000 pixels per minute", the website and `GET /api/quota` on dev still show a limit of 20 for that user.
+
+**Occurrence:** 2026-12-04, on dev.
+
+**Cause:** two different Discord applications. The slash commands were answered by `rulian-test-pixelwar`, while the dev website logs in with `Pixelwar-Masterpoulet-dev` (the `DISCORD_CLIENT_ID` of the `dev` GitHub environment). The first one's *Interactions Endpoint URL* points at `pixelwar-d9xkdrxi.ew.gateway.dev`, the gateway of the `rulian-test` project: a separate deployment of 17 November, which stored the limit in its own Firestore (5 pixels, `limits/<user> = 4000`). The same split explains why Discord's `/snapshot` showed only the few pixels drawn from Discord, while the website and dev's scheduled snapshots showed dev's 5099. Dev never saw the command: its API Gateway logged no `/interactions` request at all in 30 days (only `/api/*` from the website), and its Firestore had no `limits` document, so the website correctly shows the default of 20. Pointing `rulian-test-pixelwar` at dev would not work either: discord-proxy only accepts interactions signed for the public key in the `discord-public-key` secret, which is the dev application's.
+
+**Solution:**
+
+1. Use the environment's own application for commands: invite `Pixelwar-Masterpoulet-dev`'s bot to the server and register its commands with its id and bot token (`register-commands.js`, [README 1.7](../README.md#17-finish-in-the-discord-portal)).
+2. Check its *Developer Portal → General Information → Interactions Endpoint URL* is `https://<gateway_host>/interactions` (`terraform output gateway_host` in `infra/serverless/functions`).
+3. Check that interactions reach the environment: the saved query **Pixelwar Discord: interactions reaching discord-proxy, with latency** returns rows after a command.
+4. Run `/admin ratelimit` again from that application's commands. The website follows it without a reload (it listens to `limits/<user id>`).
+
+## Discord commands fail when the bot was idle
+
+**Error:** after a quiet period, the first slash command shows *The application did not respond*; the same command run again works.
+
+**Occurrence:** 2026-12-04, on the `rulian-test` deployment (same code path as dev).
+
+**Cause:** Discord abandons an interaction that gets no answer within 3 s. A cold `discord-proxy` (new instance, Node.js start, secret and clients loaded) answered in 2.7 to 3.4 s, a warm one in 0.15 to 0.8 s (Cloud Run request logs: each slow request follows a *Starting new instance* line).
+
+**Solution:** `discord-proxy` keeps one instance warm (`min_instances = 1` in `infra/serverless/functions/functions.tf`). Check on the **Discord bot** dashboard (*discord-proxy latency against the 3 s deadline*, *cold start times*); the alert *discord-proxy close to Discord's 3 s deadline* fires if p99 goes above 2.5 s again.

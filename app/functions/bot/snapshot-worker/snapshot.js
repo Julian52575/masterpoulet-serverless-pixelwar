@@ -1,7 +1,7 @@
 const { SNAPSHOT_PREFIX, MANIFEST_PREFIX, TILE_PREFIX } = require("./storage");
 const { TILE, GRID, encodeTile, countPainted } = require("./tiles");
 const { renderOverview } = require("./overview");
-const { traceContext } = require("./tracing");
+const { traceContext } = require("@pixelwar/shared/tracing");
 const {
   MANIFEST_VERSION,
   WRITE_LAG_MS,

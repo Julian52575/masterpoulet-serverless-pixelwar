@@ -15,6 +15,7 @@ Discord ─► API Gateway ───► discord-proxy ─┼─[commands]─┬(
                                            └─[snapshot-requested]─► snapshot-worker ─► bucket
                           Cloud Scheduler (*/5) ──┘                                     │
                                        bucket notification ─[snapshot-created]─► snapshot-notifier ─► Discord
+                                       Cloud Monitoring alerts ─[alerts]────────► alert-notifier ───► Discord alert channel
 
 Website ◄── Firestore listeners (pixels, state/canvas), read only, protected by firestore.rules
 ```
@@ -25,18 +26,19 @@ Website ◄── Firestore listeners (pixels, state/canvas), read only, protect
 
 ## 3. Cloud Functions (2nd gen)
 
-All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below (its `.gcloudignore` keeps tests out), one dedicated service account each (section 8).
+All functions: runtime `nodejs22`, HTTP trigger, **not** publicly invokable (`--no-allow-unauthenticated`), source = the folder below plus the `app/functions/shared` package (Terraform stages both with `infra/serverless/functions/stage_function.py` before zipping; tests are left out), one dedicated service account each (section 8). The instance caps keep a burst or a load test from running up the bill: past its cap, a function answers 429, which an HTTP caller sees and Pub/Sub retries with backoff, so messages wait in the queue instead. `discord-proxy` also keeps one instance warm (`min_instances = 1`): a cold start took 2.7 to 3.4 s on a test deployment, while Discord gives up on an interaction not answered within 3 s.
 
-| Function | Source | Entry point | Called by | Memory | Timeout |
-|---|---|---|---|---|---|
-| `discord-proxy` | `functions/bot/discord-proxy` | `discordProxy` | API Gateway | 256 MiB | 10 s |
-| `web-proxy` | `functions/bot/web-proxy` | `webProxy` | API Gateway | 256 MiB | 15 s |
-| `web-auth` | `functions/bot/web-auth` | `webAuth` | API Gateway | 256 MiB | 15 s |
-| `draw-pixel` | `functions/bot/draw-pixel` | `drawPixel` | Pub/Sub push | 256 MiB | 60 s |
-| `admin-cmd` | `functions/bot/admin-cmd` | `adminCmd` | Pub/Sub push | 256 MiB | 540 s |
-| `get-canvas` | `functions/bot/get-canvas` | `getCanvas` | Pub/Sub push | 1 GiB | 300 s |
-| `snapshot-worker` | `functions/bot/snapshot-worker` | `snapshotWorker` | Pub/Sub push | 1 GiB | 540 s |
-| `snapshot-notifier` | `functions/bot/snapshot-notifier` | `snapshotNotifier` | Pub/Sub push | 256 MiB | 60 s |
+| Function | Source | Entry point | Called by | Memory | Timeout | Max instances |
+|---|---|---|---|---|---|---|
+| `discord-proxy` | `functions/bot/discord-proxy` | `discordProxy` | API Gateway | 256 MiB | 10 s | 10 |
+| `web-proxy` | `functions/bot/web-proxy` | `webProxy` | API Gateway | 256 MiB | 15 s | 10 |
+| `web-auth` | `functions/bot/web-auth` | `webAuth` | API Gateway | 256 MiB | 15 s | 3 |
+| `draw-pixel` | `functions/bot/draw-pixel` | `drawPixel` | Pub/Sub push | 256 MiB | 60 s | 20 |
+| `admin-cmd` | `functions/bot/admin-cmd` | `adminCmd` | Pub/Sub push | 256 MiB | 540 s | 2 |
+| `get-canvas` | `functions/bot/get-canvas` | `getCanvas` | Pub/Sub push | 1 GiB | 300 s | 3 |
+| `snapshot-worker` | `functions/bot/snapshot-worker` | `snapshotWorker` | Pub/Sub push | 1 GiB | 540 s | 2 |
+| `snapshot-notifier` | `functions/bot/snapshot-notifier` | `snapshotNotifier` | Pub/Sub push | 256 MiB | 60 s | 3 |
+| `alert-notifier` | `functions/bot/alert-notifier` | `alertNotifier` | Pub/Sub push | 256 MiB | 60 s | 2 |
 
 Why these numbers: discord-proxy must answer Discord within 3 s; `/admin clear` deletes every pixel in batches of 400; get-canvas and snapshot-worker decode PNG tiles in memory, and rebuild from all of Firestore when there is no usable snapshot. A function that hits its timeout is retried by Pub/Sub, and every handler is idempotent.
 
@@ -64,6 +66,7 @@ Each function refuses to start when a required variable is missing or invalid, a
 | | `SIGNED_URL_TTL_MINUTES` | optional, default `60` (max `10080`) |
 | | `SNAPSHOT_WEBHOOK_URL` | optional **secret** `discord-snapshot-webhook`; without it, scheduled snapshots are not posted |
 | | `SCHEDULED_POST_EVERY_MINUTES` | optional, default `60` (from `5` to `10080`) |
+| alert-notifier | `ALERT_WEBHOOK_URL` | **secret** `discord-alert-webhook`: the Discord webhook of the alert channel; the function refuses to start without it |
 
 Every function also takes these tracing variables:
 
@@ -87,6 +90,7 @@ Secrets are given to the functions as secret environment variables (`secret_envi
 | `commands` | discord-proxy | `commands-dlq` |
 | `snapshot-requested` | discord-proxy, Cloud Scheduler | `snapshot-requested-dlq` |
 | `snapshot-created` | the snapshot bucket (notification) | `snapshot-created-dlq` |
+| `alerts` | Cloud Monitoring (notification channel *Pixelwar Discord alerts*) | `alerts-dlq` |
 
 Each dead-letter topic needs **a pull subscription** (e.g. `draw-pixel-dlq-sub`, retention 7 days), otherwise the dead messages are dropped and nobody can inspect or replay them.
 
@@ -98,6 +102,7 @@ Each dead-letter topic needs **a pull subscription** (e.g. `draw-pixel-dlq-sub`,
 | `admin-cmd` | `commands` | `hasPrefix(attributes.type, "admin.")` | admin-cmd URL | 600 s |
 | `get-canvas` | `commands` | `attributes.type = "get"` | get-canvas URL | 300 s |
 | `snapshot-worker` | `snapshot-requested` | none | snapshot-worker URL | 600 s |
+| `alert-notifier` | `alerts` | none | alert-notifier URL | 60 s |
 | `snapshot-notifier` | `snapshot-created` | none | snapshot-notifier URL | 60 s |
 
 For all of them:
@@ -135,9 +140,17 @@ The message is always the same: the worker takes the snapshot id and time from t
 
 - Firestore database `(default)` in **native mode** (the Firebase web SDK uses the default database).
 - **TTL policies** (`google_firestore_field` with `ttl_config`): collection `ratelimit`, field `expires_at`; collection `processed`, field `expires_at`.
-- No composite index: every query uses the automatic single-field indexes.
+- One composite index, `google_firestore_index` on `pixels (tile ASC, x ASC)`, for the website's live strips; every other query uses the automatic single-field indexes.
 - **Firebase** enabled on the project (`google_firebase_project`), with a **Web app** (`google_firebase_web_app`). Its `apiKey`, `projectId` and `appId` go into the frontend build; the web `apiKey` only identifies the project, it is not a secret.
-- **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most) and `state/canvas`, and nothing else. The functions are not affected (service accounts bypass rules).
+- **Security rules**: deploy `functions/firestore/firestore.rules` with `google_firebaserules_ruleset` + `google_firebaserules_release` named `cloud.firestore`. They allow public reads of `pixels` (one tile at a time at most), `state/canvas` and one `limits/<user id>` at a time (no listing), and nothing else. The functions are not affected (service accounts bypass rules).
+
+### Trace records in Cloud Logging (`infra/serverless/functions/logging.tf`)
+
+- Log bucket **`pixelwar-traces`** (`global`, retention **7 days**, Log Analytics enabled).
+- Sink `pixelwar-traces` routing `jsonPayload.message="trace record"` to it, and the exclusion `pixelwar-traces-not-in-default` keeping those lines out of `_Default` (30 days).
+- Log-based metric `pixelwar/request_failures` (trace records with `outcome.ok=false`, labels `service` and `reason`).
+- Shared saved queries (`google_logging_saved_query`): Logs Explorer filters on the trace records, the bot functions and every function (`logging.tf`), and Log Analytics queries from `queries/*.sql`. The full list, the log-based metrics, dashboards and alerts are in [docs/Monitoring.md](../../docs/Monitoring.md).
+- The deployer needs `roles/logging.configWriter` (granted in `infra/bootstrap`), plus the custom role `pixelwarSavedQueryWriter` (`logging.queries.share`, `*Shared`, `usePrivate`) for the saved queries: among the predefined logging roles, only `roles/logging.admin` can share them. Readers need read access to the bucket's view, e.g. `roles/logging.viewAccessor`.
 
 ## 8. Service accounts and IAM
 
@@ -153,16 +166,18 @@ One service account per function, plus one for Pub/Sub push and one for the gate
 | `get-canvas` | `roles/datastore.viewer`; `roles/storage.objectViewer` on the bucket |
 | `snapshot-worker` | `roles/datastore.viewer`; `roles/storage.objectUser` on the bucket (it overwrites `manifests/latest.json` and rewrites the same objects on a retry) |
 | `snapshot-notifier` | `roles/storage.objectViewer` on the bucket; `roles/iam.serviceAccountTokenCreator` **on its own service account** (to sign URLs with `signBlob`); `roles/secretmanager.secretAccessor` on `discord-snapshot-webhook` |
-| `pubsub-push` | `roles/run.invoker` on the 5 Pub/Sub-triggered functions |
+| `alert-notifier` | `roles/secretmanager.secretAccessor` on `discord-alert-webhook` |
+| `pubsub-push` | `roles/run.invoker` on the 6 Pub/Sub-triggered functions |
 | `api-gateway` | `roles/run.invoker` on discord-proxy, web-proxy and web-auth |
 
 Google service agents:
 
 | Service agent | Roles |
 |---|---|
-| Pub/Sub (`service-<project number>@gcp-sa-pubsub.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on the 4 `-dlq` topics; `roles/pubsub.subscriber` on the 5 push subscriptions (both needed for dead-lettering); `roles/iam.serviceAccountTokenCreator` on `pubsub-push` (only needed on projects created before April 2021) |
+| Pub/Sub (`service-<project number>@gcp-sa-pubsub.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on the 5 `-dlq` topics; `roles/pubsub.subscriber` on the 6 push subscriptions (both needed for dead-lettering); `roles/iam.serviceAccountTokenCreator` on `pubsub-push` (only needed on projects created before April 2021) |
 | Cloud Storage (`service-<project number>@gs-project-accounts.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on `snapshot-created` |
 | Cloud Scheduler (`service-<project number>@gcp-sa-cloudscheduler.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on `snapshot-requested` |
+| Cloud Monitoring notifications (`service-<project number>@gcp-sa-monitoring-notification.iam.gserviceaccount.com`) | `roles/pubsub.publisher` on `alerts` |
 
 Every function's service account also needs `roles/logging.logWriter` (logs) and `roles/telemetry.tracesWriter` (*Cloud Telemetry Traces Writer*, to send spans to `telemetry.googleapis.com`). Without the second one, spans are dropped and the function logs `could not export traces`; requests still work.
 
@@ -174,6 +189,7 @@ Every function's service account also needs `roles/logging.logWriter` (logs) and
 | `discord-oauth-client-secret` | the OAuth2 client secret (Discord portal, *OAuth2*) | web-auth |
 | `discord-snapshot-webhook` | the channel webhook URL (Discord: channel settings → Integrations → Webhooks) | snapshot-notifier |
 | `discord-bot-token` | the bot token | nobody at runtime; only a person running `register-commands.js` |
+| `discord-alert-webhook` | the webhook URL of the channel that receives the monitoring alerts | alert-notifier |
 
 Create the secrets with Terraform but put the **values** in by hand (or from the CI secrets), never in a `.tf` file or in Git. A value created with `echo` has a trailing newline; the functions trim it.
 
@@ -187,13 +203,12 @@ One API Gateway (OpenAPI 2.0 config). Each route calls its function with `x-goog
 | `GET /api/auth/login` | web-auth | the answer is a `302` with `Set-Cookie`: pass both through |
 | `GET /api/auth/callback` | web-auth | forward the query string (`code`, `state`) and the `Cookie` header |
 | `POST /api/pixels` | web-proxy | the browser's `Authorization` header must reach the function (see below) |
-| `POST /api/brush` | web-proxy | same |
 
 With `jwt_audience`, the gateway puts **its own** Google ID token in `Authorization` and moves the browser's header to `X-Forwarded-Authorization`. web-proxy reads `X-Forwarded-Authorization` first and falls back to `Authorization`, so this works as is; do not strip that header.
 
-No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` and `/api/brush` is advised: each new token costs one call to Discord.
+No authentication is configured on the gateway itself: Discord requests are checked by their signature, website requests by their Discord token (web-proxy) or the OAuth flow (web-auth). A quota per client on `/api/pixels` is advised: each new token costs one call to Discord.
 
-The gateway does not handle CORS preflights here: serve the website from the same host as the API (for example a load balancer with the static site and the gateway behind it), or add the CORS settings at that level.
+CORS: the website (Firebase Hosting) is served from another origin than the gateway. The OpenAPI config sets `allowCors: true` and declares `OPTIONS` on every path, so the gateway answers preflights; `web-proxy` also adds `access-control-*` headers (any origin, since the API uses a bearer token and no cookies).
 
 ## 11. Discord portal (by hand)
 

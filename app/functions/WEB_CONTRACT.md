@@ -7,7 +7,7 @@ The website is the second entry point of Pixelwar, next to the Discord bot. The 
 - Discord OAuth2 login, minimal scopes, no user access token stored server side;
 - every frontend write authenticated and sent through **the same gateway and event pipeline** as the bot, with no direct writes to storage;
 - the same pause and rate limit for `/draw` and web draws;
-- chunked loading, pixel inspection (author and time), a brush with a configurable size;
+- chunked loading, pixel inspection (author and time), brushes (shapes the website turns into one `POST /api/pixels` per pixel);
 - real-time updates, with no polling.
 
 ## 1. Overview
@@ -48,25 +48,30 @@ Logging out is just forgetting the token. On a `401` from a draw, the token expi
 | Method and path | Body |
 |---|---|
 | `POST /api/pixels` | `{ "x": 10, "y": 20, "color": "#e50000" }` |
-| `POST /api/brush` | `{ "x": 10, "y": 20, "color": "red", "size": 4 }`, a square of `size` 1 to 16 around (x, y), clipped to the grid |
 
 Headers:
 - `Authorization: Bearer <token>` (required)
 - `Content-Type: application/json`
-- `X-Correlation-Id: <id>` (optional, 8 to 64 letters, digits, `-` or `_`; the server makes one otherwise and always sends it back in `x-correlation-id`). Show it in an error message so a user can report it: it finds every log of that draw.
+- `X-Correlation-Id: <id>` (optional, 8 to 64 letters, digits, `-` or `_`; the server makes one otherwise and always sends it back in `x-correlation-id`).
 
-`x` and `y` are whole numbers from 0 to 9999. `color` is a palette name or a hex code `#rrggbb`. The body must be under 1 KB. **The author always comes from the token**: an `author` field in the body is ignored.
+Every answer to a draw also carries an `x-request-id` header (readable across origins): the id the server gave this request. Show it in an error message so a user can report it: an admin finds the request's trace record, and through it its trace and logs.
+
+`x` and `y` are whole numbers from 0 to 9999. `color` is a palette name or a hex code `#rrggbb`. The body must be under 1 KB. There is one pixel per request: a brush is the website sending one request per pixel of its shape. **The author always comes from the token**: an `author` field in the body is ignored.
 
 | Status | Meaning | What the website does |
 |---|---|---|
-| `202 { "accepted": n }` | queued; `n` pixels fit in the user's quota (a brush may be cut) | nothing: the pixels arrive through the listeners |
+| `202 { "accepted", "limit", "remaining", "reset_in_ms" }` | queued (`accepted` is 1); `remaining` pixels are left this minute, which ends in `reset_in_ms` | update the quota shown; the pixel arrives through the listeners |
 | `400 { "error" }` | invalid body | show the error |
 | `401` | no token, or Discord refuses it | ask to log in again |
 | `423` | drawing is paused | show the pause banner |
-| `429 { "limit", "retry_after" }` | quota used up for this minute (also a `Retry-After` header) | show a countdown |
+| `429 { "limit", "retry_after", "reset_in_ms" }` | quota used up for this minute (also a `Retry-After` header, in whole seconds) | show a countdown to `reset_in_ms` |
 | `503` | Discord could not be reached to check the token (`Retry-After: 5`) | retry later |
 
-`202` means "safely in the queue", not "on the canvas": `draw-pixel` writes it a moment later, and the listeners then show it. The quota (20 pixels per minute by default, changed with `/admin ratelimit`) is **shared with Discord**: it counts pixels, so a brush of size 4 uses 16.
+`202` means "safely in the queue", not "on the canvas": `draw-pixel` writes it a moment later, and the listeners then show it. The quota (20 pixels per minute by default, changed with `/admin ratelimit`) is **shared with Discord**: it counts pixels, so a 4×4 brush uses 16, one per request.
+
+### Quota read
+
+`GET /api/quota` (same `Authorization` header) answers `200 { "limit", "remaining", "reset_in_ms", "paused" }`: the user's quota now, without drawing. The website reads it at login and again whenever the Firestore listener on `limits/<user id>` reports a change (no polling), so a `/admin ratelimit` on the user shows up, and is drawn up to, without waiting for a draw reply. It is not traced: it changes nothing. `401` and `503` mean the same as for a draw.
 
 ## 5. Reads and real time (Firestore)
 
@@ -78,13 +83,18 @@ Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at
 |---|---|
 | grid | 10000 × 10000 |
 | tile | 256 × 256 (tile id `"<tx>_<ty>"` with `tx = floor(x / 256)`) |
-| brush | 1 to 16 |
+| brush | 1 to 1000, worked out by the frontend and sent as one `POST /api/pixels` per cell |
 | palette | `black #000000`, `white #ffffff`, `red #e50000`, `orange #ff9900`, `yellow #ffe600`, `green #02be01`, `blue #0083c7`, `purple #820080` (any `#rrggbb` is also accepted) |
 
 **Listeners:**
 
 1. **State:** `onSnapshot(doc(db, "state", "canvas"))`. `paused` drives the pause banner. When `cleared_at` moves forward, wipe the local canvas and ignore any pixel with `updated_at <= cleared_at` (old pixels are deleted in batches, so `removed` changes may still arrive for a while).
-2. **Visible tiles (chunked loading):** for each tile on screen, `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), limit(65536)))`. The first callback gives the whole tile; the next ones only `added`, `modified` and `removed` pixels. Stop the listener when the tile leaves the screen, and keep a few dozen at most. The `limit` is required: the rules refuse a query without it.
+2. **Visible tiles (chunked loading).** Firestore refuses a live query with a `limit` above 10000, and a tile can hold 65536 pixels, so a tile is never listened to as a whole:
+   - **Load once:** the first time a tile comes on screen, `getDocs(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), orderBy(documentId()), limit(10000)))`, paged with `startAfter(lastDoc)` until a page is short, then keep it in memory. The web SDK runs `getDocs` through a listener, so the 10000 cap applies there too. Skipped when all 8 strips of the tile are live (their first callback fills it).
+   - **Live strips:** a tile is 8 strips of 32 columns (32 × 256 = 8192 pixels): `onSnapshot(query(collection(db, "pixels"), where("tile", "==", "<tx>_<ty>"), where("x", ">=", x0), where("x", "<", x0 + 32), limit(8192)))`. This needs the composite index `pixels (tile, x)`.
+   - **How many:** at most 96 live strips (Firestore recommends about 100 listeners per browser). With 12 visible tiles or fewer, all their strips are live; with 13 to 16, only the 96 strips closest to the view's center; above 16, none, and the canvas is shown from memory.
+   - A strip that leaves the selection is unsubscribed after 2 s, so a zoom going back and forth does not re-read it. A re-subscribed strip sends its current content again (not the intermediate changes).
+   - The `limit` is required: the rules refuse a query without it.
 3. **Pixel inspection:** `getDoc(doc(db, "pixels", "<x>_<y>"))`.
 4. After a network cut, the SDK reconnects and replays what was missed by itself.
 
@@ -101,7 +111,7 @@ Firebase config (`apiKey`, `projectId`, `appId`): given by the infrastructure at
 
 ## 6. The event `web-proxy` publishes
 
-One message per request on `draw-pixel`. A pixel is a 1×1 rectangle, so one type covers both routes:
+One message per request on `draw-pixel`, its pixel as a 1×1 rectangle:
 
 ```json
 {
@@ -109,7 +119,7 @@ One message per request on `draw-pixel`. A pixel is a 1×1 rectangle, so one typ
   "source": "web",
   "user_id": "123456789012345678",
   "username": "alice",
-  "rect": { "x0": 8, "y0": 18, "x1": 12, "y1": 22 },
+  "rect": { "x0": 10, "y0": 20, "x1": 11, "y1": 21 },
   "color": "#e50000",
   "request_id": "6f1c0d0e-4a51-4d2b-9a43-3c1f7d4a2b10",
   "requested_at": "2026-11-05T14:03:11.000Z",
@@ -117,7 +127,7 @@ One message per request on `draw-pixel`. A pixel is a 1×1 rectangle, so one typ
 }
 ```
 
-Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one trace from the gateway to Firestore). `x1` and `y1` are exclusive. `request_id` is always created by the server: `draw-pixel` uses it (`processed/<request_id>_<chunk>`) so a redelivered message never draws or counts twice.
+Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one trace from the gateway to Firestore). `x1` and `y1` are exclusive. `request_id` is always created by the server when the request arrives (the `x-request-id` the website receives, and the id of its trace record): `draw-pixel` uses it (`processed/<request_id>_<chunk>`) so a redelivered message never draws or counts twice.
 
 `draw-pixel` then checks the pause and the shared quota, draws at most what the quota allows (row by row), writes in transactions of at most 400 pixels, skips pixels older than what is stored or older than `cleared_at`, and never calls Discord for a web draw.
 
@@ -127,14 +137,14 @@ Attributes: `type`, `source`, `correlation_id`, and the W3C `traceparent` (one t
 - The OAuth `client_secret` is in Secret Manager. The `state` cookie is `__Host-`, HttpOnly, Secure, SameSite=Lax.
 - The token travels in a URL fragment, which is never sent to a server nor logged.
 - The browser can never write to Firestore; it can read one pixel, a tile at a time, and `state/canvas`, nothing else.
-- Same origin: the API does not answer CORS preflights, so the website must be served from the same host as `/api`.
+- Cross-origin: the website (Firebase Hosting) calls the gateway directly. The gateway answers CORS preflights and `web-proxy` sends `access-control-allow-origin: *` (bearer token, no cookies). The frontend reads the gateway host from `VITE_API_BASE`.
 
 ## 8. What the current frontend must change
 
 | Now (old `backend/`) | Change to |
 |---|---|
 | `fetch('/api/config')` | the fixed values of section 5; `paused` from the `state/canvas` listener |
-| `fetch('/api/tiles/{tx}/{ty}')` | the tile listener of section 5 |
+| `fetch('/api/tiles/{tx}/{ty}')` | the tile load and live strips of section 5 |
 | `WebSocket('/ws')` and its `pixels.updated` / `canvas.cleared` messages | the listeners of section 5 |
 | `fetch('/api/pixels/{x}/{y}')` (inspection) | `getDoc` of section 5 |
 | "Author" input, `author` in the body | the "Login with Discord" button and `Authorization: Bearer <token>` |

@@ -43,11 +43,12 @@ CATALOG = {
     ],
     "functions": [
         Item("DISCORD_CLIENT_ID", False, True, "Discord application id"),
-        Item("APP_URL", False, True, "website URL (https://... or http://localhost)"),
+        Item("APP_URL", False, True, "optional: custom website URL (default https://<project>.web.app)"),
         Item("DISCORD_PUBLIC_KEY", True, True, "Discord application public key"),
         Item("DISCORD_OAUTH_CLIENT_SECRET", True, True, "Discord OAuth client secret"),
         Item("DISCORD_SNAPSHOT_WEBHOOK", True, True, "webhook URL that receives snapshots"),
         Item("DISCORD_BOT_TOKEN", True, True, "Discord bot token"),
+        Item("DISCORD_ALERT_WEBHOOK", True, True, "webhook URL of the channel that receives monitoring alerts"),
     ],
 }
 

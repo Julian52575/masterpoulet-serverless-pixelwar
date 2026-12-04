@@ -128,3 +128,23 @@ run "restore_previous_scrape_resolution" {
     error_message = "Restore the original resolution without renaming or removing the metrics release."
   }
 }
+
+
+run "native_cloud_dns" {
+  command = plan
+
+  variables {
+    manage_legacy_dns        = false
+    retire_kube_dns          = false
+    cloud_dns_nodes_verified = false
+  }
+
+  assert {
+    condition = (
+      length(kubectl_manifest.legacy_dns_scale) == 0 &&
+      length(kubectl_manifest.legacy_dns_autoscaler_scale) == 0 &&
+      length(kubectl_manifest.dns_autoscaler_policy) == 0
+    )
+    error_message = "Native Cloud DNS clusters must not require legacy DNS resources."
+  }
+}
